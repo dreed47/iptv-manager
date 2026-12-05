@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse, Response, HTMLResponse, FileResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ import uuid
 import requests
 import subprocess
 import json
+import logos
 from typing import Iterator
 
 logger = logging.getLogger(__name__)
@@ -406,6 +407,7 @@ def load_channel_lineup(db: Session = Depends(get_db)) -> list:
     if channels:
         logger.debug("First channel example: %s", json.dumps(channels[0], indent=2))
 
+    logos.apply_overrides(channels, base_url)
     return channels
 
 @router.get("/auto/v{channel_number:path}")
@@ -940,3 +942,58 @@ async def watch_channel(channel_number: str, request: Request, name: str = None)
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{safe_filename}.m3u"'},
     )
+
+@router.get("/logos", response_class=HTMLResponse)
+async def logos_page(request: Request, saved: str = "", removed: str = "", error: str = "", db: Session = Depends(get_db)):
+    """Review and replace channel logos. A numbered file overrides ImageURL only."""
+    channels = load_channel_lineup(db)
+    rows = []
+    for channel in channels:
+        number = str(channel.get("GuideNumber") or "")
+        if not logos.valid_number(number):
+            continue
+        rows.append({
+            "number": number,
+            "name": channel.get("GuideName") or number,
+            "image": channel.get("ImageURL") or "",
+            "custom": logos.find_override(number) is not None,
+        })
+    rows.sort(key=lambda row: int(row["number"]))
+    template = templates.get_template("logos.html")
+    rendered = template.render({
+        "request": request,
+        "active_page": "logos",
+        "channels": rows,
+        "custom_count": sum(1 for row in rows if row["custom"]),
+        "saved": saved if logos.valid_number(saved) else "",
+        "removed": removed if logos.valid_number(removed) else "",
+        "error": error[:200],
+    })
+    return HTMLResponse(content=rendered)
+
+
+@router.get("/logos/{filename}")
+async def serve_logo(filename: str):
+    path = logos.safe_file(filename)
+    if not path:
+        raise HTTPException(status_code=404, detail="Logo not found")
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+
+@router.post("/logos/upload")
+async def upload_logo(number: str = Form(""), file: UploadFile = File(...)):
+    if not logos.valid_number(number):
+        return RedirectResponse("/logos?error=Bad+channel+number", status_code=303)
+    data = await file.read(logos.MAX_BYTES + 1)
+    try:
+        logos.save_override(number, data)
+    except ValueError as exc:
+        return RedirectResponse(f"/logos?error={exc}", status_code=303)
+    return RedirectResponse(f"/logos?saved={number}#ch{number}", status_code=303)
+
+
+@router.post("/logos/delete")
+async def delete_logo(number: str = Form("")):
+    if logos.valid_number(number):
+        logos.delete_override(number)
+    return RedirectResponse(f"/logos?removed={number}#ch{number}", status_code=303)
