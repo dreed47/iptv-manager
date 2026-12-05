@@ -980,6 +980,22 @@ async def serve_logo(filename: str):
     return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
+
+def _sync_logo(number: str) -> None:
+    """Update the cached guide icon and the Jellyfin channel picture."""
+    try:
+        import logo_publish
+        from m3u_service import HDHR_PLAYLIST_FILENAME
+        logo_publish.sync_number(
+            number,
+            get_advertised_base_url(),
+            os.path.join(config.M3U_DIR, "generated_epg.xml"),
+            os.path.join(config.M3U_DIR, HDHR_PLAYLIST_FILENAME),
+        )
+    except Exception:
+        logger.exception("logo sync failed for %s", number)
+
+
 @router.post("/logos/upload")
 async def upload_logo(number: str = Form(""), file: UploadFile = File(...)):
     if not logos.valid_number(number):
@@ -989,6 +1005,7 @@ async def upload_logo(number: str = Form(""), file: UploadFile = File(...)):
         logos.save_override(number, data)
     except ValueError as exc:
         return RedirectResponse(f"/logos?error={exc}", status_code=303)
+    _sync_logo(number)
     return RedirectResponse(f"/logos?saved={number}#ch{number}", status_code=303)
 
 
@@ -996,4 +1013,5 @@ async def upload_logo(number: str = Form(""), file: UploadFile = File(...)):
 async def delete_logo(number: str = Form("")):
     if logos.valid_number(number):
         logos.delete_override(number)
+        _sync_logo(number)
     return RedirectResponse(f"/logos?removed={number}#ch{number}", status_code=303)

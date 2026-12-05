@@ -17,7 +17,7 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 - **Full M3U Browser** — Browse and preview every channel in the raw (unfiltered) playlist before committing to a filter. Includes provider/category filtering, copy-to-clipboard, and an in-browser stream player for each channel.
 - **Filtered Channel Viewer** — Browse your filtered channel lineup with the same provider/category drill-down and per-row stream playback.
 - **EPG / Guide Data** — Fetches and name-matches guide data automatically; generates a standards-compliant XMLTV file with channel numbers. Unmatched channels receive placeholder "No Guide Data" entries so they remain streamable. EPG rebuilds automatically after each filter save.
-- **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Plex, Jellyfin, and Emby pick up the picture on the next guide refresh.
+- **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Saving a picture updates the guide file and the Jellyfin channel. Reload the channel list.
 - **Channel Number Preservation** — `tvg-chno` values from your provider are passed through to the HDHomeRun lineup and EPG so Plex shows the correct channel numbers.
 - **HDHomeRun Emulation** — Appears as an HDHomeRun tuner on your network; Plex, Jellyfin, and Emby discover it automatically or via manual IP entry.
 - **Generic IPTV App Proxy (Xtream Codes)** — Acts as a full Xtream Codes API server so TiviMate, IPTV Smarters, VLC, and other IPTV apps can connect directly. Serves live channels, VOD, and series through a single proxy. Each provider gets a unique URL slug; point your app at `http://<host>:<port>/<provider-slug>` with the per-provider credentials set in the web UI. See [DEPLOYMENT.md](DEPLOYMENT.md) for details.
@@ -103,7 +103,7 @@ Replace a channel picture without changing the stream address.
 - No file keeps the playlist `tvg-logo`.
 - The same file is served as the HDHomeRun `ImageURL` and as the XMLTV `<icon>`.
 - Put files in the `logos/` folder, or use the **Logos** page in the web UI to replace or remove one.
-- Plex, Jellyfin, and Emby pick up a new picture on the next guide refresh. Jellyfin may keep a cached copy of the guide until that cache is cleared.
+- Saving a picture updates the guide icon and, if Jellyfin is configured, replaces the channel picture. Reload the channel list. A guide refresh does not replace a picture already on the channel.
 - `logos/` is bind-mounted, so a container rebuild does not wipe the pictures. The folder is not in git.
 
 ## File Structure
