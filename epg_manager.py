@@ -30,6 +30,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 
 import config
+import logos
 import requests
 from services import write_count_to_cache
 
@@ -499,6 +500,9 @@ def build_epg_xml(our_channels: list[dict], epg_sources: list,
         if chno:
             parts.append(f'    <lcn>{_xml_esc(chno)}</lcn>')
         logo = ch.get('logo') or ''
+        override = logos.override_url(chno, config.ADVERTISED_BASE_URL)
+        if override:
+            logo = override
         if logo:
             parts.append(f'    <icon src="{_xml_esc(logo)}" />')
         parts.append('  </channel>')

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Channel logos</h1>
+  <p>A file named <code>15.jpg</code> replaces the picture for channel 15. No file keeps the current logo. Stream addresses do not change. Plex and Jellyfin pick up a new picture on the next guide refresh.</p>
+</div>
+
+{% if saved %}<div class="flash flash-success">Saved channel {{ saved }}.</div>{% endif %}
+{% if removed %}<div class="flash flash-success">Removed the override for channel {{ removed }}. The default logo is back.</div>{% endif %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">{{ custom_count }} custom, {{ channels|length }} channels</div>
+  <p style="color:var(--text-muted);font-size:13px;margin:0 0 12px;">Drop a jpg, png, or webp. Max 2 MB. One file per channel number.</p>
+  <input id="logo-filter" type="search" placeholder="Filter by number or name" style="width:100%;max-width:360px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+</div>
+
+<div class="grid" id="logo-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+  {% for ch in channels %}
+  <div class="card logo-card" id="ch{{ ch.number }}" data-find="{{ ch.number }} {{ ch.name|lower }}" style="padding:12px;">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;">
+      <img src="{{ ch.image or '' }}" alt="" style="width:64px;height:48px;object-fit:contain;background:#111;border-radius:4px;" onerror="this.style.visibility='hidden'">
+      <div>
+        <div style="font-weight:600;">{{ ch.number }}</div>
+        <div style="font-size:12px;color:var(--text-muted);">{{ ch.name }}</div>
+        <div style="font-size:11px;margin-top:2px;color:{% if ch.custom %}var(--primary){% else %}var(--text-muted){% endif %};">{% if ch.custom %}custom{% else %}default{% endif %}</div>
+      </div>
+    </div>
+    <form method="post" action="/logos/upload" enctype="multipart/form-data" style="display:flex;gap:6px;align-items:center;">
+      <input type="hidden" name="number" value="{{ ch.number }}">
+      <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required style="font-size:12px;min-width:0;flex:1;">
+      <button type="submit" class="btn btn-primary" style="padding:6px 10px;">Save</button>
+    </form>
+    {% if ch.custom %}
+    <form method="post" action="/logos/delete" style="margin-top:6px;">
+      <input type="hidden" name="number" value="{{ ch.number }}">
+      <button type="submit" class="btn" style="padding:4px 8px;font-size:12px;">Use default</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<script>
+document.getElementById("logo-filter").addEventListener("input", function () {
+  var q = this.value.toLowerCase().trim();
+  document.querySelectorAll(".logo-card").forEach(function (card) {
+    card.style.display = !q || card.dataset.find.indexOf(q) !== -1 ? "" : "none";
+  });
+});
+</script>
+{% endblock %}
