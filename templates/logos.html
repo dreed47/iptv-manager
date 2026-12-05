@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-header">
   <h1>Channel logos</h1>
-  <p>A file named <code>15.jpg</code> replaces the picture for channel 15. No file keeps the current logo. Stream addresses do not change. Plex and Jellyfin pick up a new picture on the next guide refresh.</p>
+  <p>A file named <code>15.jpg</code> replaces the picture for channel 15. No file keeps the current logo. Stream addresses do not change. Saving a picture updates Jellyfin. Reload the channel list. Do not use Refresh Guide.</p>
 </div>
 
 {% if saved %}<div class="flash flash-success">Saved channel {{ saved }}.</div>{% endif %}
