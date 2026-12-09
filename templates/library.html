@@ -94,6 +94,7 @@
 {% if added %}<div class="flash flash-success">Added to the list. Refresh when you want it in Jellyfin.</div>{% endif %}
 {% if removed %}<div class="flash flash-success">Removed from the list. Refresh to take it out of Jellyfin.</div>{% endif %}
 {% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
+{% if scheduled %}<div class="flash flash-success">Nightly refresh schedule saved.</div>{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
 <div class="card" style="margin-bottom:16px;">
@@ -139,6 +140,22 @@
   </div>
 
   <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh writes this provider's selected list into Jellyfin folders and removes titles you unselected.</p>
+
+  <hr class="divider" style="margin:14px 0;">
+  <form method="post" action="/library/schedule" class="library-top-form" style="margin-bottom:0;align-items:center;">
+    <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+      <input type="checkbox" name="nightly_enabled" value="1" {% if nightly_enabled %}checked{% endif %}>
+      Nightly auto-refresh (movies + series)
+    </label>
+    <label style="font-size:13px;">
+      Time<br>
+      <input type="time" name="nightly_time" value="{{ nightly_time }}" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+    </label>
+    <button type="submit" class="btn">Save schedule</button>
+  </form>
 </div>
 
 <div class="card" style="margin-bottom:16px;">
