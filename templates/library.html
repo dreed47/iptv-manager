@@ -142,32 +142,6 @@
 </div>
 
 <div class="card" style="margin-bottom:16px;">
-  <div class="card-title">Selected {{ 'movies' if kind == 'movie' else 'series' }} ({{ selected|length }})</div>
-  {% if not selected %}
-  <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
-  {% else %}
-  <table style="width:100%;border-collapse:collapse;">
-    <tbody class="library-rows">
-    {% for row in selected %}
-    <tr>
-      <td>{{ row.name }}</td>
-      <td style="text-align:right;width:90px;">
-        <form method="post" action="/library/remove">
-          <input type="hidden" name="provider_id" value="{{ provider.id }}">
-          <input type="hidden" name="kind" value="{{ kind }}">
-          <input type="hidden" name="lang" value="{{ lang }}">
-          <input type="hidden" name="stream_id" value="{{ row.id }}">
-          <button type="submit" class="btn" style="padding:4px 10px;">Remove</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</div>
-
-<div class="card">
   <div class="card-title">Search results{% if q %} for “{{ q }}”{% endif %}</div>
   {% if q and not results %}
   <p style="color:var(--text-muted);margin:0;">No matches to add.</p>
@@ -186,6 +160,32 @@
           <input type="hidden" name="stream_id" value="{{ row.id }}">
           <input type="hidden" name="q" value="{{ q }}">
           <button type="submit" class="btn" style="padding:4px 10px;">Add</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">Selected {{ 'movies' if kind == 'movie' else 'series' }} ({{ selected|length }})</div>
+  {% if not selected %}
+  <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
+  {% else %}
+  <table style="width:100%;border-collapse:collapse;">
+    <tbody class="library-rows">
+    {% for row in selected %}
+    <tr>
+      <td>{{ row.name }}</td>
+      <td style="text-align:right;width:90px;">
+        <form method="post" action="/library/remove">
+          <input type="hidden" name="provider_id" value="{{ provider.id }}">
+          <input type="hidden" name="kind" value="{{ kind }}">
+          <input type="hidden" name="lang" value="{{ lang }}">
+          <input type="hidden" name="stream_id" value="{{ row.id }}">
+          <button type="submit" class="btn" style="padding:4px 10px;">Remove</button>
         </form>
       </td>
     </tr>
