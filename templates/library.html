@@ -146,20 +146,23 @@
   <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh writes this provider's selected list into Jellyfin folders and removes titles you unselected.</p>
 
   <hr class="divider" style="margin:14px 0;">
-  <form method="post" action="/library/schedule" class="library-top-form" style="margin-bottom:0;align-items:center;">
-    <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
-    <input type="hidden" name="kind" value="{{ kind }}">
-    <input type="hidden" name="lang" value="{{ lang }}">
-    <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
-      <input type="checkbox" name="nightly_enabled" value="1" {% if nightly_enabled %}checked{% endif %}>
-      Nightly auto-refresh (movies + series)
-    </label>
-    <label style="font-size:13px;">
-      Time<br>
-      <input type="time" name="nightly_time" value="{{ nightly_time }}" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-    </label>
-    <button type="submit" class="btn">Save schedule</button>
-  </form>
+  <details style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+    <summary style="cursor:pointer;font-weight:600;">Nightly auto-refresh schedule</summary>
+    <form method="post" action="/library/schedule" class="library-top-form" style="margin:10px 0 0 0;align-items:center;">
+      <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+        <input type="checkbox" name="nightly_enabled" value="1" {% if nightly_enabled %}checked{% endif %}>
+        Enable nightly refresh (movies + series)
+      </label>
+      <label style="font-size:13px;">
+        Time<br>
+        <input type="time" name="nightly_time" value="{{ nightly_time }}" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+      </label>
+      <button type="submit" class="btn">Save schedule</button>
+    </form>
+  </details>
 </div>
 
 <div class="card" style="margin-bottom:16px;">
