@@ -131,12 +131,16 @@
       <button type="submit" class="btn btn-primary">Search</button>
     </form>
 
-    <form method="post" action="/library/refresh">
+    <form method="post" action="/library/refresh" id="libraryRefreshForm">
       <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
       <input type="hidden" name="kind" value="{{ kind }}">
       <input type="hidden" name="lang" value="{{ lang }}">
-      <button type="submit" class="btn btn-primary" {% if not provider %}disabled{% endif %}>Refresh</button>
+      <button type="submit" class="btn btn-primary" id="libraryRefreshBtn" {% if not provider %}disabled{% endif %}>Refresh</button>
     </form>
+  </div>
+
+  <div id="libraryRefreshFeedback" class="info-box" style="display:none;margin-top:10px;">
+    Refresh in progress… updating movies and series picks for this provider.
   </div>
 
   <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh writes this provider's selected list into Jellyfin folders and removes titles you unselected.</p>
@@ -211,4 +215,21 @@
   </table>
   {% endif %}
 </div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('libraryRefreshForm');
+    var btn = document.getElementById('libraryRefreshBtn');
+    var feedback = document.getElementById('libraryRefreshFeedback');
+    if (!form || !btn || !feedback) return;
+
+    form.addEventListener('submit', function () {
+      feedback.style.display = 'block';
+      btn.disabled = true;
+      btn.textContent = 'Refreshing…';
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-secondary');
+    });
+  });
+</script>
 {% endblock %}
