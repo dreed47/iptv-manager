@@ -49,6 +49,7 @@ _configure_logging()
 import asyncio
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from models import init_db, SessionLocal
 from routes import router
 from hdhomerun_routes import router as hdhomerun_router
@@ -74,6 +75,8 @@ def create_app():
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.mount("/static", StaticFiles(directory="static"), name="static")
     
     # Optional Xtream cache pre-warm. This can be very CPU/disk heavy (indexes VOD/series
     # into SQLite/JSON). Default: disabled to keep the UI responsive on small boxes.
