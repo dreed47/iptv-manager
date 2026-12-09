@@ -1,8 +1,11 @@
 """Movies and series picker. Add and remove save the list. Refresh writes files."""
 
+import datetime
 import logging
 import os
 import sqlite3
+import threading
+import time
 import urllib.parse
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -13,7 +16,7 @@ from sqlalchemy.orm import Session
 import config
 import library_picks
 import xtream_server_routes as xtream
-from models import DATA_DIR, Item, get_app_config, get_db
+from models import DATA_DIR, Item, SessionLocal, get_app_config, get_db, set_app_config
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -23,6 +26,11 @@ _SEED = (
     (2, 210053606, "movie"),
     (2, 220004552, "series"),
 )
+
+_SCHEDULER_STARTED = False
+_SCHEDULER_LOCK = threading.Lock()
+_SCHEDULE_LAST_RUN_KEY = ""
+_SCHEDULE_DEFAULT_TIME = "03:15"
 
 
 def picks_path() -> str:
@@ -108,6 +116,142 @@ def _back(provider_id: int, kind: str, **extra) -> str:
     return "/library?" + urllib.parse.urlencode(params)
 
 
+def _clean_schedule_time(value: str) -> str:
+    text = (value or "").strip()
+    try:
+        parsed = datetime.datetime.strptime(text, "%H:%M")
+        return parsed.strftime("%H:%M")
+    except ValueError:
+        return _SCHEDULE_DEFAULT_TIME
+
+
+def _nightly_schedule(db: Session) -> tuple[bool, str]:
+    enabled_raw = (get_app_config(db, "library_nightly_enabled", "0") or "0").strip()
+    enabled = enabled_raw in ("1", "true", "yes", "on")
+    when = _clean_schedule_time(get_app_config(db, "library_nightly_time", _SCHEDULE_DEFAULT_TIME))
+    return enabled, when
+
+
+def _refresh_library_for_provider(db: Session, provider_id: int) -> dict:
+    item = db.query(Item).filter(Item.id == provider_id, Item.enabled == 1).first()
+    if not item or not item.slug or not item.proxy_username or not item.proxy_password:
+        return {"ok": False, "error": "Provider is missing a proxy login", "written": 0, "removed": 0, "failed": 0}
+
+    catalog_path = os.path.join(config.M3U_DIR, f"catalog_{item.id}.db")
+    con = library_picks.connect(picks_path())
+    try:
+        movies = library_picks.list_picks(con, item.id, "movie")
+        series = library_picks.list_picks(con, item.id, "series")
+    finally:
+        con.close()
+
+    files = {}
+    keep = []
+    failed = 0
+    base = config.ADVERTISED_BASE_URL
+    for stream_id, name in movies:
+        row = _catalog_row(catalog_path, stream_id)
+        ext = ""
+        if row:
+            try:
+                ext = _movie_ext(stream_id, row.get("tvg_id") or "", row.get("item_id") or item.id, db)
+            except Exception:
+                logger.warning("movie refresh failed for stream %s", stream_id)
+                ext = ""
+        if not ext:
+            failed += 1
+            keep.append(os.path.dirname(library_picks.movie_relpath(name)))
+            continue
+        files[library_picks.movie_relpath(name)] = library_picks.movie_stream_url(
+            base, item.slug, item.proxy_username, item.proxy_password, stream_id, ext
+        )
+
+    for stream_id, name in series:
+        row = _catalog_row(catalog_path, stream_id)
+        episodes = {}
+        if row:
+            try:
+                info = xtream._fetch_series_info_from_row(row, db)
+                episodes = info.get("episodes") or {}
+            except Exception:
+                logger.warning("series refresh failed for stream %s", stream_id)
+                episodes = {}
+        if isinstance(episodes, list):
+            episodes = {"1": episodes}
+        if not episodes:
+            failed += 1
+            keep.append(f"TV/{library_picks.series_folder(name)}")
+            continue
+        for season, eps in episodes.items():
+            for ep in eps:
+                episode_num = ep.get("episode_num")
+                season_num = ep.get("season") or season
+                episode_id = ep.get("id")
+                if episode_num in (None, "") or not episode_id:
+                    continue
+                ext = library_picks.safe_ext(ep.get("container_extension") or "mp4")
+                rel = library_picks.episode_relpath(name, season_num, episode_num)
+                files[rel] = library_picks.episode_stream_url(
+                    base, item.slug, item.proxy_username, item.proxy_password, episode_id, ext
+                )
+
+    stats = library_picks.write_tree(library_dir(), files, keep_prefixes=keep)
+    logger.info(
+        "library refresh provider=%s written=%s removed=%s failed=%s",
+        item.id, stats["written"], stats["removed"], failed,
+    )
+    return {
+        "ok": True,
+        "provider_id": item.id,
+        "written": int(stats.get("written", 0)),
+        "removed": int(stats.get("removed", 0)),
+        "failed": int(failed),
+    }
+
+
+def run_nightly_library_refresh() -> None:
+    """Refresh selected movies/series for all enabled providers."""
+    with SessionLocal() as db:
+        providers = db.query(Item).filter(Item.enabled == 1).order_by(Item.id).all()
+        for item in providers:
+            try:
+                result = _refresh_library_for_provider(db, item.id)
+                if not result.get("ok"):
+                    logger.warning("nightly library refresh skipped provider=%s: %s", item.id, result.get("error"))
+            except Exception as exc:
+                logger.warning("nightly library refresh failed provider=%s: %s", item.id, exc, exc_info=True)
+
+
+def start_library_refresh_scheduler() -> None:
+    global _SCHEDULER_STARTED, _SCHEDULE_LAST_RUN_KEY
+    if _SCHEDULER_STARTED:
+        return
+    _SCHEDULER_STARTED = True
+
+    def _run():
+        global _SCHEDULE_LAST_RUN_KEY
+        while True:
+            try:
+                with SessionLocal() as db:
+                    enabled, schedule_time = _nightly_schedule(db)
+                now = datetime.datetime.now()
+                minute_key = now.strftime("%Y-%m-%d %H:%M")
+                if enabled and now.strftime("%H:%M") == schedule_time:
+                    with _SCHEDULER_LOCK:
+                        if _SCHEDULE_LAST_RUN_KEY != minute_key:
+                            _SCHEDULE_LAST_RUN_KEY = minute_key
+                            logger.info("nightly library refresh starting at %s", schedule_time)
+                            run_nightly_library_refresh()
+                            logger.info("nightly library refresh completed")
+            except Exception as exc:
+                logger.warning("nightly library scheduler error: %s", exc, exc_info=True)
+            time.sleep(20)
+
+    thread = threading.Thread(target=_run, name="library-nightly-refresh", daemon=True)
+    thread.start()
+    logger.info("library nightly refresh scheduler started")
+
+
 @router.get("/library", response_class=HTMLResponse)
 async def library_page(
     request: Request,
@@ -120,6 +264,7 @@ async def library_page(
     refreshed: str = "",
     failed: str = "",
     error: str = "",
+    scheduled: str = "",
     db: Session = Depends(get_db),
 ):
     item, providers = _selected_provider(db, provider)
@@ -145,6 +290,8 @@ async def library_page(
                 )
         finally:
             con.close()
+
+    nightly_enabled, nightly_time = _nightly_schedule(db)
     rendered = templates.get_template("library.html").render({
         "request": request,
         "friendly_name": "IPTV Manager",
@@ -163,6 +310,9 @@ async def library_page(
         "refreshed": refreshed,
         "failed": failed,
         "error": error,
+        "scheduled": scheduled,
+        "nightly_enabled": nightly_enabled,
+        "nightly_time": nightly_time,
     })
     return HTMLResponse(rendered)
 
@@ -208,6 +358,25 @@ async def library_remove(
     return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), removed="1"), status_code=303)
 
 
+@router.post("/library/schedule")
+async def library_schedule_save(
+    nightly_enabled: str = Form("0"),
+    nightly_time: str = Form(_SCHEDULE_DEFAULT_TIME),
+    provider_id: int = Form(0),
+    kind: str = Form("movie"),
+    lang: str = Form("ALL"),
+    db: Session = Depends(get_db),
+):
+    enabled = "1" if nightly_enabled in ("1", "true", "on", "yes") else "0"
+    schedule_time = _clean_schedule_time(nightly_time)
+    set_app_config(db, "library_nightly_enabled", enabled)
+    set_app_config(db, "library_nightly_time", schedule_time)
+    return RedirectResponse(
+        _back(provider_id, _kind(kind), lang=_clean_lang(lang), scheduled="1"),
+        status_code=303,
+    )
+
+
 def _movie_ext(stream_id: int, tvg_id: str, item_id: int, db: Session) -> str:
     upstream = xtream._fetch_vod_url(stream_id, tvg_id, item_id, db)
     if not upstream or "." not in upstream.rsplit("/", 1)[-1]:
@@ -222,75 +391,22 @@ async def library_refresh(
     lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
-    item = db.query(Item).filter(Item.id == provider_id, Item.enabled == 1).first()
-    if not item or not item.slug or not item.proxy_username or not item.proxy_password:
-        return RedirectResponse("/library?error=Provider+is+missing+a+proxy+login", status_code=303)
-    catalog_path = os.path.join(config.M3U_DIR, f"catalog_{item.id}.db")
-    con = library_picks.connect(picks_path())
     try:
-        movies = library_picks.list_picks(con, item.id, "movie")
-        series = library_picks.list_picks(con, item.id, "series")
-    finally:
-        con.close()
-
-    files = {}
-    keep = []
-    failed = 0
-    base = config.ADVERTISED_BASE_URL
-    for stream_id, name in movies:
-        row = _catalog_row(catalog_path, stream_id)
-        ext = ""
-        if row:
-            try:
-                ext = _movie_ext(stream_id, row.get("tvg_id") or "", row.get("item_id") or item.id, db)
-            except Exception:
-                logger.warning("movie refresh failed for stream %s", stream_id)
-                ext = ""
-        if not ext:
-            failed += 1
-            keep.append(os.path.dirname(library_picks.movie_relpath(name)))
-            continue
-        files[library_picks.movie_relpath(name)] = library_picks.movie_stream_url(
-            base, item.slug, item.proxy_username, item.proxy_password, stream_id, ext
-        )
-    for stream_id, name in series:
-        row = _catalog_row(catalog_path, stream_id)
-        episodes = {}
-        if row:
-            try:
-                info = xtream._fetch_series_info_from_row(row, db)
-                episodes = info.get("episodes") or {}
-            except Exception:
-                logger.warning("series refresh failed for stream %s", stream_id)
-                episodes = {}
-        if isinstance(episodes, list):
-            episodes = {"1": episodes}
-        if not episodes:
-            failed += 1
-            keep.append(f"TV/{library_picks.series_folder(name)}")
-            continue
-        for season, eps in episodes.items():
-            for ep in eps:
-                episode_num = ep.get("episode_num")
-                season_num = ep.get("season") or season
-                episode_id = ep.get("id")
-                if episode_num in (None, "") or not episode_id:
-                    continue
-                ext = library_picks.safe_ext(ep.get("container_extension") or "mp4")
-                rel = library_picks.episode_relpath(name, season_num, episode_num)
-                files[rel] = library_picks.episode_stream_url(
-                    base, item.slug, item.proxy_username, item.proxy_password, episode_id, ext
-                )
-    try:
-        stats = library_picks.write_tree(library_dir(), files, keep_prefixes=keep)
+        result = _refresh_library_for_provider(db, provider_id)
     except Exception:
         logger.exception("library refresh write failed")
-        return RedirectResponse(_back(item.id, _kind(kind), lang=_clean_lang(lang), error="Refresh+failed"), status_code=303)
-    logger.info(
-        "library refresh provider=%s written=%s removed=%s failed=%s",
-        item.id, stats["written"], stats["removed"], failed,
-    )
+        return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), error="Refresh+failed"), status_code=303)
+
+    if not result.get("ok"):
+        return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), error=result.get("error") or "Refresh+failed"), status_code=303)
+
     return RedirectResponse(
-        _back(item.id, _kind(kind), lang=_clean_lang(lang), refreshed=str(stats["written"]), failed=str(failed) if failed else ""),
+        _back(
+            provider_id,
+            _kind(kind),
+            lang=_clean_lang(lang),
+            refreshed=str(result.get("written", 0)),
+            failed=str(result.get("failed", 0)) if result.get("failed", 0) else "",
+        ),
         status_code=303,
     )

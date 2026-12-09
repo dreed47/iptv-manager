@@ -56,7 +56,7 @@ from hdhomerun_routes import router as hdhomerun_router
 from xtream_server_routes import router as xtream_server_router, get_xtream_cache
 from health_routes import router as health_router
 from network_test_routes import router as network_test_router
-from library_routes import router as library_router
+from library_routes import router as library_router, start_library_refresh_scheduler
 from m3u_service import start_m3u_scheduler
 
 logger = logging.getLogger(__name__)
@@ -177,6 +177,8 @@ def create_app():
         logger.info("Database initialized")
         start_m3u_scheduler()
         logger.info("M3U scheduler started")
+        start_library_refresh_scheduler()
+        logger.info("Library nightly scheduler started")
         try:
             from models import Item
             import mqtt_manager
