@@ -30,6 +30,10 @@
     padding: 8px 0;
     border-top: 1px solid var(--border);
   }
+  .search-results-card {
+    background: rgba(37, 99, 235, 0.08);
+    border-color: rgba(37, 99, 235, 0.35);
+  }
 
   @media (max-width: 768px) {
     body {
@@ -165,7 +169,7 @@
   </details>
 </div>
 
-<div class="card" style="margin-bottom:16px;">
+<div class="card search-results-card" style="margin-bottom:16px;">
   <div class="card-title">Search results{% if q %} for “{{ q }}”{% endif %}</div>
   {% if q and not results %}
   <p style="color:var(--text-muted);margin:0;">No matches to add.</p>

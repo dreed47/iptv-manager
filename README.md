@@ -102,9 +102,11 @@ Use `/library` for curated VOD/series imports into Jellyfin libraries.
 
 - **Selected list first** — The page opens on your selected Movies or Series list.
 - **Search + language filter** — Search is fuzzy (typo-tolerant) and can be filtered by language prefix (`EN`, `ES`, etc., plus `Any` and `No prefix`).
+- **Search results visibility** — Results render directly under the search controls and use a highlighted results card for quick scanning.
 - **Add / Remove** — Saves picks immediately; no files are written yet.
+- **Refresh feedback** — Pressing Refresh shows an in-progress status message and disables the button to prevent duplicate submits.
 - **Refresh** — Rebuilds `.strm` files only for the selected list, removes stale `.strm` files for titles no longer selected, writes a `.refresh` stamp, and triggers Jellyfin to scan.
-- **Nightly schedule** — Optional nightly refresh with configurable time (24-hour clock). When enabled, it refreshes movies and series picks for all enabled providers.
+- **Nightly schedule** — Optional nightly refresh with configurable time (24-hour clock). The schedule is in a collapsible section on `/library`; when enabled it refreshes movies and series picks for all enabled providers.
 - **Per-provider picks** — The selected list is stored separately for each provider ID.
 
 ## Channel logos
