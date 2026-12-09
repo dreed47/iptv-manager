@@ -17,6 +17,13 @@
       if (localStorage.getItem('theme') === 'dark') {
         document.documentElement.classList.add('dark');
       }
+      var standalone = false;
+      try {
+        standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator && window.navigator.standalone);
+      } catch (e) {}
+      if (standalone && window.location.pathname === '/') {
+        window.location.replace('/library');
+      }
     })();
   </script>
   <style>
