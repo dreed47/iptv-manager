@@ -1,7 +1,9 @@
 {
   "name": "IPTV Manager",
   "short_name": "IPTV",
-  "start_url": "/",
+  "id": "/library",
+  "start_url": "/library",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
