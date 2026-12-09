@@ -1,9 +1,65 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+  .library-top-form {
+    display: flex;
+    gap: 12px;
+    align-items: end;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .library-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .library-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: end;
+  }
+  .library-search-form {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: end;
+  }
+  .library-rows td {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 768px) {
+    .library-top-form,
+    .library-search-form,
+    .library-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+    .library-tabs .btn {
+      flex: 1;
+      justify-content: center;
+    }
+    .library-search-form input[type="search"],
+    .library-search-form select,
+    .library-top-form select {
+      width: 100%;
+      min-width: 0;
+    }
+    .library-actions .btn {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+</style>
+
 <div class="page-header">
   <h1>Movies and series</h1>
-  <p>The list below is what you have picked. Search adds to it. Remove takes one off. Refresh is the only step that updates Jellyfin. Live TV is not changed.</p>
+  <p>Pick titles, then refresh to write Jellyfin files. Live TV is not changed.</p>
 </div>
 
 {% if added %}<div class="flash flash-success">Added to the list. Refresh when you want it in Jellyfin.</div>{% endif %}
@@ -12,21 +68,48 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
 <div class="card" style="margin-bottom:16px;">
-  <form method="get" action="/library" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;">
+  <form method="get" action="/library" class="library-top-form">
     <input type="hidden" name="kind" value="{{ kind }}">
     <input type="hidden" name="lang" value="{{ lang }}">
-    <label style="font-size:13px;">Provider<br>
+    <label style="font-size:13px;">
+      Provider<br>
       <select name="provider" onchange="this.form.submit()" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
         {% for item in providers %}
         <option value="{{ item.id }}" {% if provider and item.id == provider.id %}selected{% endif %}>{{ item.name }}</option>
         {% endfor %}
       </select>
     </label>
-    <div style="display:flex;gap:8px;">
+    <div class="library-tabs">
       <a class="btn {% if kind == 'movie' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=movie&lang={{ lang }}">Movies</a>
       <a class="btn {% if kind == 'series' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=series&lang={{ lang }}">Series</a>
     </div>
   </form>
+
+  <div class="library-actions">
+    <form method="get" action="/library" class="library-search-form">
+      <input type="hidden" name="provider" value="{{ provider.id if provider else '' }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <label style="font-size:13px;">
+        Language<br>
+        <select name="lang" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+          {% for option in languages %}
+          <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <input type="search" name="q" value="{{ q }}" placeholder="Type a title" minlength="2" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-width:220px;">
+      <button type="submit" class="btn btn-primary">Search</button>
+    </form>
+
+    <form method="post" action="/library/refresh">
+      <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <button type="submit" class="btn btn-primary" {% if not provider %}disabled{% endif %}>Refresh</button>
+    </form>
+  </div>
+
+  <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh writes this provider's selected list into Jellyfin folders and removes titles you unselected.</p>
 </div>
 
 <div class="card" style="margin-bottom:16px;">
@@ -35,10 +118,11 @@
   <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
   {% else %}
   <table style="width:100%;border-collapse:collapse;">
+    <tbody class="library-rows">
     {% for row in selected %}
-    <tr style="border-top:1px solid var(--border);">
-      <td style="padding:8px 0;">{{ row.name }}</td>
-      <td style="padding:8px 0;text-align:right;width:90px;">
+    <tr>
+      <td>{{ row.name }}</td>
+      <td style="text-align:right;width:90px;">
         <form method="post" action="/library/remove">
           <input type="hidden" name="provider_id" value="{{ provider.id }}">
           <input type="hidden" name="kind" value="{{ kind }}">
@@ -49,41 +133,23 @@
       </td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
   {% endif %}
-  <form method="post" action="/library/refresh" style="margin-top:14px;">
-    <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
-    <input type="hidden" name="kind" value="{{ kind }}">
-    <input type="hidden" name="lang" value="{{ lang }}">
-    <button type="submit" class="btn btn-primary" {% if not provider %}disabled{% endif %}>Refresh</button>
-    <span style="color:var(--text-muted);font-size:13px;margin-left:8px;">Writes this provider's list into the Jellyfin folders and removes anything you took off.</span>
-  </form>
 </div>
 
 <div class="card">
-  <div class="card-title">Search</div>
-  <form method="get" action="/library" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:end;">
-    <input type="hidden" name="provider" value="{{ provider.id if provider else '' }}">
-    <input type="hidden" name="kind" value="{{ kind }}">
-    <label style="font-size:13px;">Language<br>
-      <select name="lang" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-        {% for option in languages %}
-        <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <input type="search" name="q" value="{{ q }}" placeholder="Type a title (fuzzy matches enabled)" minlength="2" required style="flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-    <button type="submit" class="btn btn-primary">Search</button>
-  </form>
+  <div class="card-title">Search results{% if q %} for “{{ q }}”{% endif %}</div>
   {% if q and not results %}
   <p style="color:var(--text-muted);margin:0;">No matches to add.</p>
   {% endif %}
   {% if results %}
   <table style="width:100%;border-collapse:collapse;">
+    <tbody class="library-rows">
     {% for row in results %}
-    <tr style="border-top:1px solid var(--border);">
-      <td style="padding:8px 0;">{{ row.name }}</td>
-      <td style="padding:8px 0;text-align:right;width:90px;">
+    <tr>
+      <td>{{ row.name }}</td>
+      <td style="text-align:right;width:90px;">
         <form method="post" action="/library/add">
           <input type="hidden" name="provider_id" value="{{ provider.id }}">
           <input type="hidden" name="kind" value="{{ kind }}">
@@ -95,6 +161,7 @@
       </td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
   {% endif %}
 </div>
