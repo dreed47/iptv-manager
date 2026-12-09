@@ -147,6 +147,8 @@ async def library_page(
             con.close()
     rendered = templates.get_template("library.html").render({
         "request": request,
+        "friendly_name": "IPTV Manager",
+        "page_title": "Movies and series",
         "active_page": "library",
         "providers": providers,
         "provider": item,
