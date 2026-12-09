@@ -17,6 +17,7 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 - **Full M3U Browser** — Browse and preview every channel in the raw (unfiltered) playlist before committing to a filter. Includes provider/category filtering, copy-to-clipboard, and an in-browser stream player for each channel.
 - **Filtered Channel Viewer** — Browse your filtered channel lineup with the same provider/category drill-down and per-row stream playback.
 - **EPG / Guide Data** — Fetches and name-matches guide data automatically; generates a standards-compliant XMLTV file with channel numbers. Unmatched channels receive placeholder "No Guide Data" entries so they remain streamable. EPG rebuilds automatically after each filter save.
+- **Movies and series** — Pick titles on the Movies and series page. Add and Remove save the list. Search supports fuzzy matches for misspellings and has a language filter (EN/ES/etc., plus Any). Refresh writes only that list into Jellyfin movie and TV folders, deletes files for titles you removed, and triggers a Jellyfin scan. It does not change the live tuner.
 - **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Saving a picture updates the guide file and the Jellyfin channel. Reload the channel list.
 - **Channel Number Preservation** — `tvg-chno` values from your provider are passed through to the HDHomeRun lineup and EPG so Plex shows the correct channel numbers.
 - **HDHomeRun Emulation** — Appears as an HDHomeRun tuner on your network; Plex, Jellyfin, and Emby discover it automatically or via manual IP entry.
@@ -95,6 +96,16 @@ Channel numbers flow through the entire stack so what you see in your IPTV app m
 - **Deduplication** — When the same channel appears in multiple configs, explicit-numbered entries win. If neither has an explicit number, the first occurrence is kept.
 - **EPG ordering** — The generated `/epg.xml` sorts channels by channel number, and each `<channel>` element carries both a numbered `<display-name>` and an `<lcn>` element so the guide grid appears in channel-number order.
 
+## Movies and series picker
+
+Use `/library` for curated VOD/series imports into Jellyfin libraries.
+
+- **Selected list first** — The page opens on your selected Movies or Series list.
+- **Search + language filter** — Search is fuzzy (typo-tolerant) and can be filtered by language prefix (`EN`, `ES`, etc., plus `Any` and `No prefix`).
+- **Add / Remove** — Saves picks immediately; no files are written yet.
+- **Refresh** — Rebuilds `.strm` files only for the selected list, removes stale `.strm` files for titles no longer selected, writes a `.refresh` stamp, and triggers Jellyfin to scan.
+- **Per-provider picks** — The selected list is stored separately for each provider ID.
+
 ## Channel logos
 
 Replace a channel picture without changing the stream address.
@@ -121,6 +132,8 @@ Replace a channel picture without changing the stream address.
 | `services.py` | Business logic / CRUD |
 | `epg_manager.py` | EPG fetching, name-matching, and XMLTV generation |
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
+| `library_routes.py` | Movies/series picker routes (`/library`) |
+| `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |
 | `templates/providers.html` | Provider list page |
@@ -128,12 +141,14 @@ Replace a channel picture without changing the stream address.
 | `templates/base.html` | Shared layout, sidebar nav, dark mode toggle |
 | `templates/channels.html` | Filtered channel browser (click to play in browser) |
 | `templates/logos.html` | Channel logo review and replace page |
+| `templates/library.html` | Movies/series picker page |
 | `templates/m3u_browser.html` | Full raw M3U browser UI |
 | `templates/player.html` | In-browser mpegts.js stream player |
 | `templates/stream_test.html` | Stream connection tester and health check config |
 | `m3u_files/` | Downloaded playlists, filtered playlists, and cached EPG |
 | `data/` | SQLite database |
 | `logos/` | Optional numbered channel pictures (`15.jpg`). Not in git. |
+| `library/` | Generated `.strm` files (bind-mounted). Not in git. |
 | `docker-compose.yml` | Container definition (includes NET_ADMIN and /dev/net/tun for VPN) |
 | `restart_container.sh` | Rebuild and restart via docker compose |
 | `update.sh` | Git pull + rebuild + restart |
