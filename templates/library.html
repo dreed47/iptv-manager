@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Movies and series</h1>
+  <p>The list below is what you have picked. Search adds to it. Remove takes one off. Refresh is the only step that updates Jellyfin. Live TV is not changed.</p>
+</div>
+
+{% if added %}<div class="flash flash-success">Added to the list. Refresh when you want it in Jellyfin.</div>{% endif %}
+{% if removed %}<div class="flash flash-success">Removed from the list. Refresh to take it out of Jellyfin.</div>{% endif %}
+{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+
+<div class="card" style="margin-bottom:16px;">
+  <form method="get" action="/library" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label style="font-size:13px;">Provider<br>
+      <select name="provider" onchange="this.form.submit()" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+        {% for item in providers %}
+        <option value="{{ item.id }}" {% if provider and item.id == provider.id %}selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div style="display:flex;gap:8px;">
+      <a class="btn {% if kind == 'movie' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=movie&lang={{ lang }}">Movies</a>
+      <a class="btn {% if kind == 'series' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=series&lang={{ lang }}">Series</a>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Selected {{ 'movies' if kind == 'movie' else 'series' }} ({{ selected|length }})</div>
+  {% if not selected %}
+  <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
+  {% else %}
+  <table style="width:100%;border-collapse:collapse;">
+    {% for row in selected %}
+    <tr style="border-top:1px solid var(--border);">
+      <td style="padding:8px 0;">{{ row.name }}</td>
+      <td style="padding:8px 0;text-align:right;width:90px;">
+        <form method="post" action="/library/remove">
+          <input type="hidden" name="provider_id" value="{{ provider.id }}">
+          <input type="hidden" name="kind" value="{{ kind }}">
+          <input type="hidden" name="lang" value="{{ lang }}">
+          <input type="hidden" name="stream_id" value="{{ row.id }}">
+          <button type="submit" class="btn" style="padding:4px 10px;">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/library/refresh" style="margin-top:14px;">
+    <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <button type="submit" class="btn btn-primary" {% if not provider %}disabled{% endif %}>Refresh</button>
+    <span style="color:var(--text-muted);font-size:13px;margin-left:8px;">Writes this provider's list into the Jellyfin folders and removes anything you took off.</span>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title">Search</div>
+  <form method="get" action="/library" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:end;">
+    <input type="hidden" name="provider" value="{{ provider.id if provider else '' }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <label style="font-size:13px;">Language<br>
+      <select name="lang" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+        {% for option in languages %}
+        <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <input type="search" name="q" value="{{ q }}" placeholder="Type a title (fuzzy matches enabled)" minlength="2" required style="flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+  {% if q and not results %}
+  <p style="color:var(--text-muted);margin:0;">No matches to add.</p>
+  {% endif %}
+  {% if results %}
+  <table style="width:100%;border-collapse:collapse;">
+    {% for row in results %}
+    <tr style="border-top:1px solid var(--border);">
+      <td style="padding:8px 0;">{{ row.name }}</td>
+      <td style="padding:8px 0;text-align:right;width:90px;">
+        <form method="post" action="/library/add">
+          <input type="hidden" name="provider_id" value="{{ provider.id }}">
+          <input type="hidden" name="kind" value="{{ kind }}">
+          <input type="hidden" name="lang" value="{{ lang }}">
+          <input type="hidden" name="stream_id" value="{{ row.id }}">
+          <input type="hidden" name="q" value="{{ q }}">
+          <button type="submit" class="btn" style="padding:4px 10px;">Add</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

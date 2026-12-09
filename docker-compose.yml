@@ -16,6 +16,7 @@ services:
       - ./m3u_files:/app/m3u_files
       - ./data:/app/data
       - ./logos:/app/logos
+      - ./library:/app/library
     deploy:
       resources:
         limits:
