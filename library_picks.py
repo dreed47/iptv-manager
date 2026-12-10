@@ -174,6 +174,10 @@ def _name_language(name: str) -> str:
     return ""
 
 
+def language_of(name: str) -> str:
+    return _name_language(name or "") or "—"
+
+
 def _matches_language(name: str, language: str) -> bool:
     lang = (language or "ALL").strip().upper()
     if lang in ("", "ALL"):
