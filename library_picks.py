@@ -277,17 +277,23 @@ def search_catalog(
     try:
         rows = []
 
-        clauses = ["name LIKE ?"]
         params = [_like(text)]
-        for token in search_tokens:
-            clauses.append("lower(name) LIKE ?")
-            params.append(_like(token))
-        sql = (
-            "SELECT stream_id, name FROM streams "
-            "WHERE stream_type = ? AND (" + " OR ".join(clauses) + ") "
-            "ORDER BY name COLLATE NOCASE LIMIT ?"
-        )
-        first = con.execute(sql, [stream_type, *params, max(limit * 6, 100)]).fetchall()
+        if search_tokens:
+            token_clause = " AND ".join("lower(name) LIKE ?" for _ in search_tokens)
+            token_params = [_like(token) for token in search_tokens]
+            sql = (
+                "SELECT stream_id, name FROM streams "
+                "WHERE stream_type = ? AND (name LIKE ? OR (" + token_clause + ")) "
+                "ORDER BY name COLLATE NOCASE LIMIT ?"
+            )
+            first = con.execute(sql, [stream_type, *params, *token_params, max(limit * 30, 2000)]).fetchall()
+        else:
+            sql = (
+                "SELECT stream_id, name FROM streams "
+                "WHERE stream_type = ? AND name LIKE ? "
+                "ORDER BY name COLLATE NOCASE LIMIT ?"
+            )
+            first = con.execute(sql, [stream_type, *params, max(limit * 30, 2000)]).fetchall()
         rows.extend(first)
 
         if len(rows) < limit:
