@@ -11,8 +11,8 @@ import sqlite3
 import unicodedata
 from datetime import datetime, timezone
 
-_LANG = re.compile(r"^[A-Za-z0-9-]{2,12}\s+-\s+")
-_LANG_PREFIX = re.compile(r"^([A-Za-z0-9-]{2,12})\s+-\s+")
+_LANG = re.compile(r"^[A-Za-z0-9-]{2,12}\s+-\s*")
+_LANG_PREFIX = re.compile(r"^([A-Za-z0-9-]{2,12})\s+-\s*")
 _YEAR = re.compile(r"\((19|20)\d{2}\)")
 _BAD = re.compile(r"[\\/:*?\"<>|]+")
 _KINDS = ("movie", "series")
@@ -161,14 +161,32 @@ def _trigrams(text: str) -> set[str]:
 
 
 def _name_language(name: str) -> str:
-    match = _LANG_PREFIX.match(name or "")
-    if not match:
+    text = (name or "").strip()
+    match = _LANG_PREFIX.match(text)
+    prefix = ""
+    if match:
+        prefix = match.group(1).upper()
+    else:
+        first = text.split(None, 1)[0].upper() if text else ""
+        if re.fullmatch(r"[A-Z0-9-]{2,12}", first):
+            prefix = first
+    if not prefix:
         return ""
-    prefix = match.group(1).upper()
-    if prefix in ("EN", "ES", "FR", "DE", "PT", "NL", "IT", "TR", "PL", "GR", "RO", "BG", "IR", "SC", "AL", "DK", "IL"):
+
+    known = {"EN", "ES", "FR", "DE", "PT", "NL", "IT", "TR", "PL", "GR", "RO", "BG", "IR", "SC", "AL", "DK", "IL"}
+    if prefix in known:
         return prefix
     if "-" in prefix:
-        tail = prefix.rsplit("-", 1)[-1]
+        parts = [part for part in prefix.split("-") if part]
+        # Prefer explicit EN tag when compound prefixes are used (EN-TOP, IN-EN, etc.).
+        if "EN" in parts:
+            return "EN"
+        # Otherwise pick the first known language code present.
+        for part in parts:
+            if part in known:
+                return part
+        # Last fallback: accept a 2-4 letter trailing token if it looks like a code.
+        tail = parts[-1] if parts else ""
         if re.fullmatch(r"[A-Z]{2,4}", tail):
             return tail
     return ""
