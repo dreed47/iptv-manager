@@ -176,10 +176,18 @@
   {% endif %}
   {% if results %}
   <table style="width:100%;border-collapse:collapse;">
+    <thead>
+      <tr>
+        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;">Name</th>
+        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;width:80px;">Lang</th>
+        <th style="text-align:right;padding:6px 0;color:var(--text-muted);font-size:12px;width:90px;">Action</th>
+      </tr>
+    </thead>
     <tbody class="library-rows">
     {% for row in results %}
     <tr>
       <td>{{ row.name }}</td>
+      <td style="color:var(--text-muted);">{{ row.language }}</td>
       <td style="text-align:right;width:90px;">
         <form method="post" action="/library/add">
           <input type="hidden" name="provider_id" value="{{ provider.id }}">
@@ -203,10 +211,18 @@
   <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
   {% else %}
   <table style="width:100%;border-collapse:collapse;">
+    <thead>
+      <tr>
+        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;">Name</th>
+        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;width:80px;">Lang</th>
+        <th style="text-align:right;padding:6px 0;color:var(--text-muted);font-size:12px;width:90px;">Action</th>
+      </tr>
+    </thead>
     <tbody class="library-rows">
     {% for row in selected %}
     <tr>
       <td>{{ row.name }}</td>
+      <td style="color:var(--text-muted);">{{ row.language }}</td>
       <td style="text-align:right;width:90px;">
         <form method="post" action="/library/remove">
           <input type="hidden" name="provider_id" value="{{ provider.id }}">
