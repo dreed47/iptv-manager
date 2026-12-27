@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in IPTV Manager doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Anyone can read it.**
+
+        Before you paste anything, remove provider names and addresses, user names, passwords, keys,
+        public IP addresses, and playlist or stream links. Stream links often contain your login.
+        Check your screenshots too.
+
+        For help finding channels or a provider, this isn't the place: IPTV Manager contains no content.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else make it happen?
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Live TV or HDHomeRun emulation
+        - Filtering or channel numbers
+        - Guide (EPG)
+        - Movies and series
+        - Xtream Codes proxy
+        - OpenVPN
+        - MQTT or Home Assistant
+        - Web pages
+        - Setup
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or the date you last updated.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: App you watch with
+      placeholder: Plex, Jellyfin, Emby, IPTV Me or TiviMate
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Optional. Paste only the lines around the problem, with private details removed.
+      render: text
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private details
+      options:
+        - label: I removed provider names, addresses, logins, keys and stream links from the text and pictures.
+          required: true

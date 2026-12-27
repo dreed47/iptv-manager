@@ -3,9 +3,15 @@
 A web-based tool for managing, filtering, and serving IPTV playlists and EPG data, with HDHomeRun emulation for seamless Plex, Jellyfin, and Emby Live TV integration.
 
 #### Dashboard
-![Dashboard Preview](/media/screenshot1.png)
+![Dashboard with server, VPN and MQTT status, an active stream and a provider](media/dashboard.webp)
+#### Movies and series
+![Movies and series page with a list of picked movies](media/movies.webp)
+#### On a phone
+<img src="media/phone-dashboard.webp" alt="Dashboard on a phone" width="270"> <img src="media/phone-movies.webp" alt="Movies and series page on a phone" width="270">
 #### Home Assistant Cards
-<img src="media/screenshot2.png" alt="Home Assistant Cards" width="500">
+<img src="media/home-assistant.webp" alt="Home Assistant cards" width="500">
+
+The provider, channels, movies and addresses in these pictures are made up.
 
 
 ## Features
@@ -176,7 +182,7 @@ Replace a channel picture without changing the stream address.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
 
 ---
 
