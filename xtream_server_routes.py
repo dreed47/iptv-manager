@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Optional
 from hls_utils import resolve_hls_variant
+from redact import redact
 from streaming import metrics as stream_metrics
 
 logger = logging.getLogger(__name__)
@@ -629,7 +630,7 @@ async def get_xtream_cache(db: Session, item: Item) -> XtreamCache:
             if cached:
                 logger.warning(f"Xtream cache: returning stale cache for item {item.id} after build failure")
                 return cached
-            raise HTTPException(status_code=503, detail=f"Cache build failed: {exc}")
+            raise HTTPException(status_code=503, detail=f"Cache build failed: {redact(exc)}")
 
         _build_failures.pop(item.id, None)
         _cache[item.id] = new_cache
@@ -1803,7 +1804,7 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
                 status_code=502,
             )
         logger.warning(f"Upstream connection failed for {source_url} after {max_retries} retries: {last_exc}")
-        return JSONResponse({"error": f"Upstream connection failed: {last_exc}"}, status_code=502)
+        return JSONResponse({"error": f"Upstream connection failed: {redact(last_exc)}"}, status_code=502)
 
     forward_headers = {
         "Cache-Control": "no-cache",

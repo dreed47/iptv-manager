@@ -17,6 +17,7 @@ import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
 from m3u_service import do_fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
 import m3u_browser_index
+from redact import redact
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -218,13 +219,13 @@ async def _test_provider_connection(item, db):
             return JSONResponse({"ok": True, "message": f"Connected — status: {status}, expires: {exp}"})
         return JSONResponse({"ok": False, "error": "Auth failed — check username/password"})
     except _requests.exceptions.ConnectionError as e:
-        return JSONResponse({"ok": False, "error": f"Could not connect to {url}: {e}"})
+        return JSONResponse({"ok": False, "error": f"Could not connect to {url}: {redact(e)}"})
     except _requests.exceptions.Timeout:
         return JSONResponse({"ok": False, "error": f"Connection timed out after 10s: {url}"})
     except _requests.exceptions.HTTPError as e:
         return JSONResponse({"ok": False, "error": f"Server returned HTTP {e.response.status_code}: {url}"})
     except Exception as e:
-        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"})
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {redact(e)}"})
 
 
 @router.get("/settings/test_connection", response_class=JSONResponse)
@@ -366,7 +367,7 @@ async def generate_m3u(background_tasks: BackgroundTasks, item_id: int = Form(..
         return RedirectResponse(url=f"/providers/{item_id}?success={urllib.parse.quote(msg)}", status_code=303)
     except Exception as e:
         logger.error(f"Failed to generate M3U for item {item_id}: {e}")
-        return RedirectResponse(url=f"/providers/{item_id}?error={urllib.parse.quote(f'Failed to fetch M3U: {e}')}", status_code=303)
+        return RedirectResponse(url=f"/providers/{item_id}?error={urllib.parse.quote(f'Failed to fetch M3U: {redact(e)}')}", status_code=303)
 
 @router.post("/generate_filtered_m3u", response_class=RedirectResponse)
 async def generate_filtered_m3u(background_tasks: BackgroundTasks, item_id: int = Form(...), db: Session = Depends(get_db)):
@@ -425,7 +426,7 @@ async def generate_filtered_m3u(background_tasks: BackgroundTasks, item_id: int 
 
     except Exception as e:
         logger.error(f"Failed to generate filtered M3U for item {item_id}: {str(e)}")
-        return RedirectResponse(url=f"/providers/{item_id}?error=Failed+to+save+filtered+M3U+file%3A+{urllib.parse.quote(str(e))}", status_code=303)
+        return RedirectResponse(url=f"/providers/{item_id}?error=Failed+to+save+filtered+M3U+file%3A+{urllib.parse.quote(redact(e))}", status_code=303)
 
 @router.get("/download_m3u/{item_id}", response_class=FileResponse)
 async def download_m3u(item_id: int, db: Session = Depends(get_db)):
@@ -685,7 +686,7 @@ async def proxy_url(request: Request, url: str = ""):
     try:
         found = await asyncio.to_thread(_resolve_media, url)
     except Exception as exc:
-        return JSONResponse({"error": str(exc)}, status_code=502)
+        return JSONResponse({"error": redact(exc)}, status_code=502)
     if not found.get("kind"):
         return JSONResponse({"error": f"Upstream {found.get('status', 502)}"}, status_code=502)
 
@@ -729,7 +730,7 @@ async def proxy_url(request: Request, url: str = ""):
         status = exc.response.status_code if exc.response is not None else 502
         return JSONResponse({"error": f"Upstream {status}"}, status_code=502)
     except Exception as exc:
-        return JSONResponse({"error": str(exc)}, status_code=502)
+        return JSONResponse({"error": redact(exc)}, status_code=502)
 
     forward_headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-cache"}
     for hdr in ("Content-Type", "Content-Range"):
@@ -801,7 +802,7 @@ async def m3u_browser_data(
     try:
         idx = await m3u_browser_index.get_browser_index(item_id)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Search index unavailable: {exc}")
+        raise HTTPException(status_code=503, detail=f"Search index unavailable: {redact(exc)}")
 
     channels, total = await asyncio.to_thread(
         m3u_browser_index.query_channels, idx.db_path, search, group, prefix, page, per_page
@@ -945,7 +946,7 @@ async def handle_hdhomerun_form(
         except Exception as e:
             logger.error(f"Failed to build HDHR playlist after save: {e}")
             return RedirectResponse(
-                url=f"/hdhomerun?error=Filters saved but playlist build failed: {urllib.parse.quote(str(e))}",
+                url=f"/hdhomerun?error=Filters saved but playlist build failed: {urllib.parse.quote(redact(e))}",
                 status_code=303,
             )
 
@@ -1427,7 +1428,7 @@ async def provider_create(
     ).first()
     if conflict:
         return RedirectResponse(
-            url=f"/providers/new?error=Proxy+credentials+'{proxy_username}'/'{proxy_password}'+already+used+by+'{conflict.name}'",
+            url=f"/providers/new?error=These+proxy+credentials+are+already+used+by+'{conflict.name}'",
             status_code=303,
         )
     result = create_item(
@@ -1503,7 +1504,7 @@ async def provider_save(
     ).first()
     if conflict:
         return RedirectResponse(
-            url=f"/providers/{item_id}?error=Proxy+credentials+'{proxy_username}'/'{proxy_password}'+already+used+by+'{conflict.name}'",
+            url=f"/providers/{item_id}?error=These+proxy+credentials+are+already+used+by+'{conflict.name}'",
             status_code=303,
         )
     result = update_item(

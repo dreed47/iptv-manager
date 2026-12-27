@@ -3,6 +3,8 @@ import time
 import collections
 import threading
 
+from redact import RedactingFormatter
+
 _LOG_BUFFER_LOCK = threading.Lock()
 _LOG_BUFFER: collections.deque = collections.deque(maxlen=500)
 
@@ -21,6 +23,14 @@ def get_log_buffer():
     with _LOG_BUFFER_LOCK:
         return list(_LOG_BUFFER)
 
+def _log_thread_exception(args):
+    if args.exc_type is SystemExit:
+        return
+    logging.getLogger("threading").error(
+        "Unhandled exception in thread %s", args.thread.name if args.thread else "?",
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+    )
+
 # Configure logging before any other imports so basicConfig calls in sub-modules become no-ops
 def _configure_logging():
     import os
@@ -32,17 +42,24 @@ def _configure_logging():
     )
     fmt.converter = time.localtime  # respects TZ environment variable
     stream_handler = logging.StreamHandler()
-    stream_handler.setFormatter(fmt)
+    stream_handler.setFormatter(RedactingFormatter(fmt))
     buf_handler = _BufferHandler()
-    buf_handler.setFormatter(logging.Formatter(
+    buf_handler.setFormatter(RedactingFormatter(logging.Formatter(
         fmt="%(asctime)s  %(levelname)-8s  %(name)s: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S %z",
-    ))
+    )))
     root = logging.getLogger()
     root.setLevel(level)
     root.handlers.clear()
     root.addHandler(stream_handler)
     root.addHandler(buf_handler)
+    # Uvicorn sets up its own handlers before it imports this module. They print
+    # the traceback of any unhandled request error.
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        for handler in logging.getLogger(name).handlers:
+            if not isinstance(handler.formatter, RedactingFormatter):
+                handler.setFormatter(RedactingFormatter(handler.formatter or logging.Formatter()))
+    threading.excepthook = _log_thread_exception
 
 _configure_logging()
 

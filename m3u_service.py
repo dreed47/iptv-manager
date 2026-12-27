@@ -17,6 +17,7 @@ import requests
 
 import config
 from models import Item, SessionLocal, get_app_config
+from redact import redact
 from services import write_count_to_cache
 
 logger = logging.getLogger(__name__)
@@ -183,7 +184,7 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
                 break
             except requests.exceptions.RequestException as e2:
                 if attempt == 2:
-                    return False, f"Failed to fetch M3U: {e2}", 0
+                    return False, f"Failed to fetch M3U: {redact(e2)}", 0
         if not m3u_content or not m3u_content.startswith("#EXTM3U"):
             return False, "Invalid M3U content from provider", 0
         num_records = len(re.findall(r'^#EXTINF', m3u_content, re.MULTILINE))

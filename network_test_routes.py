@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 import config
 from models import Item, SessionLocal
+from redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +192,7 @@ def _run_network_tests(run_id: str, provider_id: int):
     except Exception as exc:
         logger.warning("network_test run %s fatal error: %s", run_id, exc)
         _test_results[run_id]["status"] = "error"
-        _test_results[run_id]["error"] = str(exc)
+        _test_results[run_id]["error"] = redact(exc)
 
     finally:
         with _NETWORK_TEST_LOCK:
@@ -283,7 +284,7 @@ def _run_bandwidth_test(run_id: str, server_url: str, username: str, user_pass: 
             })
             return
         except Exception as exc:
-            last_error = str(exc)
+            last_error = redact(exc)
 
     _set_test_result(run_id, "bandwidth", "error", {
         "error": last_error or "All bandwidth sources failed",
@@ -362,7 +363,7 @@ def _run_stream_pull_test(
         })
     except Exception as exc:
         _set_test_result(run_id, "stream_pull", "error", {
-            "error": str(exc),
+            "error": redact(exc),
             "stream_url": stream_url,
         })
 
@@ -467,7 +468,7 @@ def _run_baseline_bandwidth(run_id: str):
             "threshold_label": "> 20Mbps pass · 10–20Mbps warn · < 10Mbps fail",
         })
     except Exception as exc:
-        _set_test_result(run_id, "bandwidth", "error", {"error": str(exc)})
+        _set_test_result(run_id, "bandwidth", "error", {"error": redact(exc)})
 
 
 def _run_baseline_stream_pull(run_id: str):
@@ -498,7 +499,7 @@ def _run_baseline_stream_pull(run_id: str):
         })
     except Exception as exc:
         _set_test_result(run_id, "stream_pull", "error", {
-            "error": str(exc),
+            "error": redact(exc),
             "stream_url": _BASELINE_DL_URL_2MB,
         })
 

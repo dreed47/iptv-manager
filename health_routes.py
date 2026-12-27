@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 import config
 from hdhomerun_routes import get_active_stream_count, get_active_streams
 from models import Item, get_db
+from redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -118,20 +119,20 @@ async def api_stream_test(
             "success": False,
             "stream_url": stream_url,
             "error": "Connection failed",
-            "detail": str(e),
+            "detail": redact(e),
         }
     except requests.exceptions.Timeout:
         return {
             "success": False,
             "stream_url": stream_url,
             "error": "Connection timed out (10s)",
-            "detail": f"No response from server within 10 seconds: {stream_url}",
+            "detail": f"No response from server within 10 seconds: {redact(stream_url)}",
         }
     except Exception as e:
         return {
             "success": False,
             "stream_url": stream_url,
-            "error": str(e),
+            "error": redact(e),
             "detail": type(e).__name__,
         }
     finally:
@@ -234,7 +235,7 @@ async def api_health(
     except Exception as e:
         return JSONResponse(
             status_code=503,
-            content={"status": "down", "error": str(e), "item": item.name, "active_streams": 0},
+            content={"status": "down", "error": redact(e), "item": item.name, "active_streams": 0},
         )
     finally:
         if resp is not None:

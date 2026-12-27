@@ -44,8 +44,8 @@ IPTV provider ──> IPTV Manager ──┬──> Plex, Jellyfin, Emby   (as a
 1. **Never see or show the provider login.** The user types it into the web page (step 3). Don't
    ask for it in chat. These contain it, so don't print them: `/download_m3u`, files in
    `m3u_files/`, `data/` and `library/`, the `url` field of `/m3u_browser_data`, and the provider
-   edit page. After a failed download, error messages and logs can contain it too, so read those
-   only through `hide_login` (step 2).
+   edit page. Error messages and logs mask it, but still read those through `hide_login` (step 2)
+   as a second safeguard.
 2. **Home network only.** The web page has no sign-in. Don't forward ports to it or put it on a
    public address. For access away from home, suggest a private VPN.
 3. **Look before you change.** If IPTV Manager is already installed, keep its `.env`, providers

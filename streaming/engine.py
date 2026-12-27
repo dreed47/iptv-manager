@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 import requests
 
 import config
+from redact import redact
 from streaming import alternates
 from streaming import metrics as stream_metrics
 from streaming.ringbuffer import RingBuffer
@@ -284,7 +285,7 @@ class ChannelEngine:
                     )
                     self._resp.raise_for_status()
                 except Exception as exc:
-                    self.failure = f"upstream connect failed: {exc}"
+                    self.failure = f"upstream connect failed: {redact(exc)}"
                     logger.warning(f"Engine [{self.label}] {self.failure} (attempt {failures + 1})")
                     failures += 1
                     if self._note_bad() and self._failover():
@@ -445,7 +446,7 @@ class ChannelEngine:
             rc = proc.wait()
         proc.stdout.close()
         if rc not in (0, None) and not self._stop.is_set():
-            self._end_reason = (self._end_reason or "ffmpeg exited") + f" (rc={rc}: {' | '.join(stderr_tail)[-300:]})"
+            self._end_reason = (self._end_reason or "ffmpeg exited") + f" (rc={rc}: {redact(' | '.join(stderr_tail))[-300:]})"
         return produced
 
     def _prefetch(self, chunks) -> list[bytes] | None:
@@ -547,7 +548,7 @@ class ChannelEngine:
         except (BrokenPipeError, ValueError, OSError) as exc:
             self._end_reason = f"ffmpeg input closed ({exc.__class__.__name__})"
         except Exception as exc:
-            self._end_reason = f"upstream error: {exc}"
+            self._end_reason = f"upstream error: {redact(exc)}"
         finally:
             skip_ready.set()
             for close in (proc.stdin.close, resp.close):
