@@ -1,6 +1,6 @@
 {
   "name": "IPTV Manager",
-  "short_name": "IPTV",
+  "short_name": "IPTV Mgr",
   "id": "/library",
   "start_url": "/library",
   "scope": "/",
@@ -9,14 +9,22 @@
   "theme_color": "#0f172a",
   "icons": [
     {
-      "src": "/static/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png"
+      "src": "/static/icon-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/static/icon-512.png",
+      "src": "/static/icon-512.png?v=2",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-maskable-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
