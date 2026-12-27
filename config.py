@@ -53,6 +53,7 @@ PROXY_USER_AGENT: str = os.getenv(
 # and Xtream /live/... for non-HLS sources; VOD/series are unaffected.
 STREAM_ENGINE: str          = os.getenv("STREAM_ENGINE", "legacy").strip().lower()
 ENGINE_AUDIO_CODEC: str     = os.getenv("ENGINE_AUDIO_CODEC", "ac3").strip().lower()   # ac3 | aac | copy
+ENGINE_MAX_CUSHION_SECS: float = 60   # most a client may ask for with ?cushion=
 ENGINE_RING_MB: int         = int(os.getenv("ENGINE_RING_MB", "32"))
 ENGINE_IDLE_SECS: float     = float(os.getenv("ENGINE_IDLE_SECS", "15"))    # keep upstream after last viewer
 ENGINE_START_TIMEOUT: float = float(os.getenv("ENGINE_START_TIMEOUT", "20"))  # wait for first keyframe

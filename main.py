@@ -57,6 +57,7 @@ from xtream_server_routes import router as xtream_server_router, get_xtream_cach
 from health_routes import router as health_router
 from network_test_routes import router as network_test_router
 from library_routes import router as library_router, start_library_refresh_scheduler
+from tvapp_routes import router as tvapp_router
 from m3u_service import start_m3u_scheduler
 
 logger = logging.getLogger(__name__)
@@ -248,6 +249,7 @@ def create_app():
     app.include_router(health_router)
     app.include_router(network_test_router)
     app.include_router(library_router)
+    app.include_router(tvapp_router)
 
     return app
 

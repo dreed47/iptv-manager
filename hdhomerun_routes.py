@@ -411,8 +411,13 @@ def load_channel_lineup(db: Session = Depends(get_db)) -> list:
     return channels
 
 @router.get("/auto/v{channel_number:path}")
-async def stream_channel(channel_number: str, request: Request, db: Session = Depends(get_db)):
-    """Stream proxy for HDHomeRun channel requests from Plex."""
+async def stream_channel(channel_number: str, request: Request, cushion: float = 0, db: Session = Depends(get_db)):
+    """Stream proxy for HDHomeRun channel requests from Plex.
+
+    ?cushion=SECONDS is opt-in (the iptv-me TV app uses it): start that far behind live, using
+    video already held, so the player can ride out provider reconnects. Plex and Jellyfin don't
+    send it and start at the latest keyframe as before.
+    """
     with _channel_source_urls_lock:
         source_url = _channel_source_urls.get(channel_number)
     if not source_url:
@@ -461,6 +466,7 @@ async def stream_channel(channel_number: str, request: Request, db: Session = De
             channel_name=channel_name,
             source="hdhr",
             busy_status=503,   # HDHomeRun convention for "no tuner available"
+            cushion=min(max(cushion, 0), config.ENGINE_MAX_CUSHION_SECS),
         )
 
     session_id = str(uuid.uuid4())

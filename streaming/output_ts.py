@@ -1,10 +1,9 @@
 """Continuous MPEG-TS HTTP output from a ChannelEngine (Plex HDHomeRun, Xtream .ts, VLC).
 
 Each response starts with PAT/PMT followed by a video keyframe, so the client always has
-something it can begin decoding. The body is an async generator: when the client goes
-away Starlette cancels it at the next await, the finally block detaches the viewer at
-once, and the engine's idle timer takes over (the old sync generators kept pulling from
-the provider for ~20s after a client left).
+something it can begin decoding. When the client goes away ViewerResponse detaches the
+viewer at once, and the engine's idle timer takes over (the old sync generators kept
+pulling from the provider for ~20s after a client left).
 
 The response is only started once the engine has keyframe-aligned data, so a channel
 that can't be tuned gets a prompt error status instead of a hanging 200.
@@ -32,7 +31,7 @@ NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * 184
 
 async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, client_ip: str,
                       user_agent: str, channel: str, channel_name: str, source: str,
-                      busy_status: int) -> StreamingResponse:
+                      busy_status: int, cushion: float = 0) -> StreamingResponse:
     consumer = Consumer(client_ip=client_ip, user_agent=user_agent, source=source,
                         channel=channel, channel_name=channel_name, item_id=item_id)
     try:
@@ -52,15 +51,39 @@ async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, 
         await asyncio.sleep(0.1)
 
     logger.info(f"Viewer joined [{label}] {source} {client_ip} ({len(engine.consumers)} watching)")
-    return StreamingResponse(_stream(engine, consumer), media_type="video/mp2t",
-                             headers={"Cache-Control": "no-cache, no-store"})
+    return ViewerResponse(engine, consumer, cushion)
 
 
-async def _stream(engine: ChannelEngine, consumer: Consumer):
+class ViewerResponse(StreamingResponse):
+    """Frees the viewer's slot when the response ends, however it ends.
+
+    Starlette never closes the body generator itself. If the client leaves while a send is
+    blocked (its buffer is full), or before the first chunk, the generator's own cleanup only
+    runs when Python's garbage collector finds it. Until then the provider connection is held.
+    """
+
+    def __init__(self, engine: ChannelEngine, consumer: Consumer, cushion: float):
+        super().__init__(_stream(engine, consumer, cushion), media_type="video/mp2t",
+                         headers={"Cache-Control": "no-cache, no-store"})
+        self._engine, self._consumer = engine, consumer
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            try:
+                await self.body_iterator.aclose()
+            finally:
+                # A generator that never started has no cleanup of its own to run.
+                if self._consumer.id in self._engine.consumers:
+                    registry.release(self._engine, self._consumer)
+
+
+async def _stream(engine: ChannelEngine, consumer: Consumer, cushion: float = 0):
     ring = engine.ring
     reason = "client disconnected"
     try:
-        cursor, header = ring.join()
+        cursor, header = ring.join(cushion)
         yield header
         last_sent = time.monotonic()
         while True:

@@ -1,0 +1,188 @@
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import m3u_browser_index
+import tvapp_routes
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from models import get_db
+
+BASE = "http://provider.test/live/person/secret/"
+PLAYLIST = f"""#EXTM3U
+#EXTINF:-1 tvg-name="NFL | 11 - 1pm Panthers at Steelers" group-title="NFL",NFL | 11 - 1pm Panthers at Steelers
+{BASE}606181.ts
+#EXTINF:-1 tvg-name="NFL | 07 - 1pm Buccaneers at Falcons" group-title="NFL",NFL | 07 - 1pm Buccaneers at Falcons
+{BASE}606177.ts
+#EXTINF:-1 tvg-name="Panthers Movie" group-title="Movies",Panthers Movie
+http://provider.test/movie/person/secret/606181.mkv
+"""
+
+
+class TvAppTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        for name, value in (("M3U_DIR", self.dir.name), ("STREAM_ENGINE", "engine")):
+            if hasattr(m3u_browser_index.config, name):
+                patch = mock.patch.object(m3u_browser_index.config, name, value)
+                patch.start()
+                self.addCleanup(patch.stop)
+        with open(os.path.join(self.dir.name, "xtream_playlist_7.m3u"), "w") as f:
+            f.write(PLAYLIST)
+        for cache in (m3u_browser_index._cache, m3u_browser_index._build_failures):
+            cache.clear()
+            self.addCleanup(cache.clear)
+        provider = mock.patch.object(tvapp_routes, "streaming_provider", return_value=SimpleNamespace(id=7, max_sessions=1))
+        provider.start()
+        self.addCleanup(provider.stop)
+        self.played = {}
+
+        async def fake_response(**kwargs):
+            self.played.update(kwargs)
+            return {"ok": True}
+
+        player = mock.patch.object(tvapp_routes.output_ts, "ts_response", fake_response)
+        player.start()
+        self.addCleanup(player.stop)
+        app = FastAPI()
+        app.include_router(tvapp_routes.router)
+        app.dependency_overrides[get_db] = lambda: None
+        self.client = TestClient(app)
+
+    def test_index_is_built_in_the_temp_folder(self):
+        self.client.get("/api/tv/channels?search=nfl")
+        self.assertTrue(m3u_browser_index._cache[7].db_path.startswith(self.dir.name))
+
+    def test_search_gives_names_but_never_addresses_or_logins(self):
+        reply = self.client.get("/api/tv/channels", params={"search": "Panthers"})
+        self.assertEqual(reply.json(), {"channels": [
+            {"id": "606181", "name": "NFL | 11 - 1pm Panthers at Steelers", "group": "NFL"}]})
+        self.assertNotIn("secret", reply.text)
+
+    def test_plays_the_live_channel_under_the_provider_limit(self):
+        self.assertEqual(self.client.get("/api/tv/channels/606181/stream?cushion=30").status_code, 200)
+        self.assertEqual(self.played["url"], BASE + "606181.ts")
+        self.assertEqual((self.played["item_id"], self.played["max_sessions"]), (7, 1))
+        self.assertEqual((self.played["busy_status"], self.played["cushion"]), (503, 30))
+
+    def test_cushion_is_clamped(self):
+        self.client.get("/api/tv/channels/606181/stream?cushion=9999")
+        self.assertEqual(self.played["cushion"], tvapp_routes.config.ENGINE_MAX_CUSHION_SECS)
+
+    def test_unknown_or_odd_numbers_are_not_found(self):
+        for number in ("999", "6061", "%25", "abc", "1" * 13):
+            self.assertEqual(self.client.get(f"/api/tv/channels/{number}/stream").status_code, 404, number)
+        self.assertEqual(self.played, {})
+
+    def test_a_viewer_just_removed_is_kept_out(self):
+        with mock.patch.object(tvapp_routes.hdhr, "is_ip_blocked", return_value=True):
+            self.assertEqual(self.client.get("/api/tv/channels/606181/stream").status_code, 429)
+
+
+class TvMoviesTest(unittest.TestCase):
+    INFO = {"info": {
+        "description": "A deep dive.", "genre": "Drama, Sport", "duration_secs": "7680", "rating": 7.2,
+        "movie_image": "http://pictures.test/p.jpg", "cover_big": "http://provider.test/person/secret/c.jpg",
+        "backdrop_path": ["http://provider.test/person/secret/b.jpg"]}}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.picks = os.path.join(self.dir.name, "library_picks.db")
+        self.row = {"stream_type": "movie", "tvg_id": "55", "item_id": 7, "logo": "http://pictures.test/logo.jpg"}
+        self.info, self.asked, self.played = self.INFO, [], []
+
+        async def cache(_db, _item):
+            return SimpleNamespace(db_path="unused")
+
+        async def play(number, _request, _db, item):
+            self.played.append((number, item.id))
+            return {"ok": True}
+
+        def fetch(tvg_id, _item):
+            self.asked.append(tvg_id)
+            return self.info
+
+        provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
+        for target, name, value in (
+            (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
+            (tvapp_routes, "streaming_provider", lambda _db: provider),
+            (tvapp_routes.xtream, "get_xtream_cache", cache),
+            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, _number: self.row),
+            (tvapp_routes.xtream, "_fetch_vod_info", fetch),
+            (tvapp_routes.xtream, "play_movie", play),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        con = tvapp_routes.library_picks.connect(self.picks)
+        for provider_id, number, kind, name in (
+            (7, 71, "movie", "EN - The Swimmers (1989)"), (7, 72, "movie", "4K-SC - Aardvark  (1992)"),
+            (7, 73, "series", "EN - A Show (2001)"), (1, 74, "movie", "Other Provider (2001)"),
+        ):
+            tvapp_routes.library_picks.add_pick(con, provider_id, number, kind, name)
+        con.close()
+        app = FastAPI()
+        app.include_router(tvapp_routes.router)
+        app.dependency_overrides[get_db] = lambda: None
+        self.client = TestClient(app)
+
+    def test_lists_only_picked_movies_of_this_provider_with_tidy_names(self):
+        movies = self.client.get("/api/tv/movies").json()["movies"]
+        self.assertEqual([(m["id"], m["title"], m["year"], m["is_4k"]) for m in movies],
+                         [("72", "Aardvark", "1992", True), ("71", "The Swimmers", "1989", False)])
+        self.assertTrue(movies[0]["added"].endswith("Z"))
+
+    def test_details_leave_out_pictures_that_carry_the_login(self):
+        reply = self.client.get("/api/tv/movies/71")
+        movie = reply.json()
+        self.assertEqual(self.asked, ["55"])
+        self.assertEqual((movie["title"], movie["plot"], movie["genres"], movie["seconds"]),
+                         ("The Swimmers", "A deep dive.", ["Drama", "Sport"], 7680))
+        self.assertEqual((movie["poster"], movie["backdrop"]), ("http://pictures.test/p.jpg", ""))
+        self.assertNotIn("secret", reply.text)
+
+    def test_details_survive_odd_provider_replies(self):
+        for info in ({}, [], {"info": []}, {"info": {"genre": None, "duration_secs": "n/a", "backdrop_path": 5}}):
+            self.info = info
+            reply = self.client.get("/api/tv/movies/71")
+            self.assertEqual((reply.status_code, reply.json()["poster"]), (200, "http://pictures.test/logo.jpg"), info)
+
+    def test_provider_failure_is_an_error_not_an_empty_movie(self):
+        self.info = None
+        self.assertEqual(self.client.get("/api/tv/movies/71").status_code, 502)
+
+    def test_only_picked_movies_play(self):
+        self.assertEqual(self.client.get("/api/tv/movies/71/stream").status_code, 200)
+        for number in ("73", "74", "99", "abc"):
+            self.assertEqual(self.client.get(f"/api/tv/movies/{number}/stream").status_code, 404, number)
+        self.assertEqual(self.played, [(71, 7)])
+
+    def engine(self, *viewers):
+        stopped = []
+        engine = SimpleNamespace(key=("test", viewers), item_id=7, finished=False, stopping=False, idle_since=0,
+                                 label="test", consumers=dict.fromkeys(viewers), client_ips=lambda: set(viewers),
+                                 stop=stopped.append)
+        patch = mock.patch.dict(tvapp_routes.registry._engines, {engine.key: engine}, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return stopped
+
+    def test_never_takes_the_connection_from_another_live_viewer(self):
+        stopped = self.engine("plex", "testclient")
+        reply = self.client.get("/api/tv/movies/71/stream")
+        self.assertEqual((reply.status_code, reply.headers["retry-after"]), (429, "30"))
+        self.assertIn("in use", reply.text)
+        self.assertEqual((stopped, self.played), ([], []))
+
+    def test_takes_over_from_this_tvs_own_channel(self):
+        stopped = self.engine("testclient")
+        self.assertEqual(self.client.get("/api/tv/movies/71/stream").status_code, 200)
+        self.assertEqual((stopped, len(self.played)), (["preempted"], 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

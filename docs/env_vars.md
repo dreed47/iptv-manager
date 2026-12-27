@@ -55,6 +55,9 @@ on — the output clock carries on where it stopped, the new connection starts o
 and content the provider replays on reconnect is trimmed. Viewers get keepalive filler
 while that happens, so Plex and IPTV apps keep the stream open.
 
+A player can add `?cushion=SECONDS` (60 at most) to `/auto/v{n}` to start that far behind live, using video
+the engine already holds. Without it (Plex, Jellyfin) playback starts at the latest keyframe.
+
 | Var | Default | Effect |
 |-----|---------|--------|
 | `STREAM_ENGINE` | `legacy` | `engine` = use the streaming engine; `legacy` = original per-path proxies |

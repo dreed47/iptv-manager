@@ -60,6 +60,27 @@ def acquire(item_id: int, url: str, label: str, max_sessions: int, consumer: Con
     return engine
 
 
+def make_room(item_id: int, client_ip: str, max_sessions: int) -> bool:
+    """Free a provider connection for something that is not a live channel (a movie).
+
+    Same order as acquire(): idle engines first, then ones only this client is watching.
+    Returns False, and stops nothing, when other viewers hold every connection."""
+    with _lock:
+        live = [e for e in _engines.values() if e.item_id == item_id and not e.finished and not e.stopping]
+        need = len(live) + 1 - max(1, max_sessions)
+        idle = sorted((e for e in live if not e.consumers), key=lambda e: e.idle_since)
+        own = [e for e in live if e.consumers and e.client_ips() <= {client_ip}]
+        victims = (idle + own)[:max(0, need)]
+        if len(victims) < need:
+            return False
+        for v in victims:
+            _engines.pop(v.key, None)
+    for v in victims:
+        logger.info(f"Engine preempted [{v.label}] for a movie (provider {item_id} at {max_sessions} connection(s))")
+        v.stop("preempted")
+    return True
+
+
 def release(engine: ChannelEngine, consumer: Consumer) -> None:
     remaining = engine.detach(consumer)
     if remaining:

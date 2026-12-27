@@ -729,10 +729,8 @@ def _vod_info_response_from_row(row) -> dict:
 # Upstream fetch helpers (lazy VOD URL resolution + series info)
 # ---------------------------------------------------------------------------
 
-def _fetch_vod_url(stream_id: int, tvg_id: str, item_id: int, db: Session) -> Optional[str]:
-    item = db.query(Item).filter(Item.id == item_id).first()
-    if not item:
-        return None
+def _fetch_vod_info(tvg_id: str, item: Item) -> Optional[dict]:
+    """The provider's own get_vod_info reply, or None when it can't be had."""
     base = item.server_url.rstrip("/")
     try:
         resp = requests.get(
@@ -747,11 +745,21 @@ def _fetch_vod_url(stream_id: int, tvg_id: str, item_id: int, db: Session) -> Op
             timeout=15,
         )
         resp.raise_for_status()
-        data = resp.json()
+        return resp.json()
     except Exception as exc:
         logger.warning(f"Upstream get_vod_info failed for vod {tvg_id}: {exc}")
         return None
 
+
+def _fetch_vod_url(stream_id: int, tvg_id: str, item_id: int, db: Session) -> Optional[str]:
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        return None
+    data = _fetch_vod_info(tvg_id, item)
+    if data is None:
+        return None
+
+    base = item.server_url.rstrip("/")
     ext = (data.get("movie_data") or {}).get("container_extension") or "mp4"
     url = f"{base}/movie/{item.username}/{item.user_pass}/{tvg_id}.{ext}"
     with _vod_url_cache_lock:
@@ -1556,36 +1564,7 @@ async def proxy_vod_root(
                             detail="Stream was terminated — reconnect blocked briefly",
                             headers={"Retry-After": str(KILL_BLOCK_SECONDS)})
 
-    cache = await get_xtream_cache(db, item)
-    row = await asyncio.to_thread(_catalog_lookup, cache.db_path, stream_id)
-    if not row or row["stream_type"] != "movie":
-        raise HTTPException(status_code=404, detail=f"VOD stream {stream_id} not found")
-
-    provider_item = db.query(Item).filter(Item.id == row["item_id"]).first()
-    max_sessions = int(provider_item.max_sessions) if provider_item and provider_item.max_sessions is not None else 1
-    session_id = str(uuid.uuid4())
-    admitted, active_count = try_admit_session(client_ip, f"VOD:{stream_id}", row["item_id"], max_sessions, session_id)
-    if not admitted:
-        raise HTTPException(status_code=429,
-                            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
-                            headers={"Retry-After": "30"})
-
-    with _vod_url_cache_lock:
-        resolved_url = _vod_url_cache.get(stream_id)
-
-    if resolved_url is None:
-        resolved_url = await asyncio.to_thread(
-            _fetch_vod_url, stream_id, row["tvg_id"], row["item_id"], db
-        ) or row["url"]
-
-    db.close()
-    result = await _proxy_finite_stream(resolved_url, request, "video/mp4",
-                                   stream_label=f"VOD:{stream_id}", item_id=row["item_id"],
-                                   session_id=session_id)
-    if isinstance(result, JSONResponse) and result.status_code == 502:
-        with _vod_url_cache_lock:
-            _vod_url_cache.pop(stream_id, None)
-    return result
+    return await play_movie(stream_id, request, db, item)
 
 
 @router.get("/series/{username}/{password}/{stream_id_ext:path}")
@@ -1728,6 +1707,28 @@ async def proxy_live(
     )
 
 
+class _FiniteResponse(StreamingResponse):
+    """Frees the provider connection when the response ends, however it ends.
+
+    Starlette never closes the body generator itself. A player that leaves with a full buffer,
+    or before the first byte, would hold the connection until the garbage collector ran.
+    """
+
+    def __init__(self, chunks, release, **kwargs):
+        super().__init__(chunks, **kwargs)
+        self._chunks, self._release = chunks, release
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Starlette waits for the worker thread before it gets here, so the generator is idle.
+            try:
+                self._chunks.close()
+            finally:
+                self._release()
+
+
 async def _proxy_finite_stream(source_url: str, request: Request, media_type: str, stream_label: str = "VOD",
                                 item_id: int = 0, session_id: str | None = None):
     """Proxy a finite stream (VOD/series) with Range support for seeking, bounded retry
@@ -1863,41 +1864,24 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
                 _active_streams.pop(session_id, None)
             current_resp.close()
 
-    return StreamingResponse(
+    def release():
+        # Covers a generator that never started, which has no cleanup of its own to run.
+        with _active_streams_lock:
+            _active_streams.pop(session_id, None)
+        first_resp.close()
+
+    return _FiniteResponse(
         generate(),
+        release,
         status_code=status_code,
         media_type=media_type,
         headers=forward_headers,
     )
 
 
-@router.get("/{provider_slug}/movie/{username}/{password}/{stream_id_ext:path}")
-async def proxy_vod(
-    provider_slug: str,
-    username: str,
-    password: str,
-    stream_id_ext: str,
-    request: Request,
-    db: Session = Depends(get_db),
-    item: Item = Depends(get_item_for_slug),
-):
-    if not verify_credentials(username, password, item):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    stream_id_str = stream_id_ext.split(".")[0]
-    try:
-        stream_id = int(stream_id_str)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid stream ID")
-
+async def play_movie(stream_id: int, request: Request, db: Session, item: Item):
+    """Stream one catalog movie. Shared by both Xtream addresses and the TV app."""
     client_ip = request.client.host if request.client else "unknown"
-    if is_ip_blocked(client_ip):
-        raise HTTPException(
-            status_code=429,
-            detail="Stream was terminated — reconnect blocked briefly",
-            headers={"Retry-After": str(KILL_BLOCK_SECONDS)},
-        )
-
     cache = await get_xtream_cache(db, item)
     row = await asyncio.to_thread(_catalog_lookup, cache.db_path, stream_id)
     if not row or row["stream_type"] != "movie":
@@ -1934,6 +1918,36 @@ async def proxy_vod(
             _vod_url_cache.pop(stream_id, None)
 
     return result
+
+
+@router.get("/{provider_slug}/movie/{username}/{password}/{stream_id_ext:path}")
+async def proxy_vod(
+    provider_slug: str,
+    username: str,
+    password: str,
+    stream_id_ext: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    item: Item = Depends(get_item_for_slug),
+):
+    if not verify_credentials(username, password, item):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    stream_id_str = stream_id_ext.split(".")[0]
+    try:
+        stream_id = int(stream_id_str)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid stream ID")
+
+    client_ip = request.client.host if request.client else "unknown"
+    if is_ip_blocked(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Stream was terminated — reconnect blocked briefly",
+            headers={"Retry-After": str(KILL_BLOCK_SECONDS)},
+        )
+
+    return await play_movie(stream_id, request, db, item)
 
 
 @router.get("/{provider_slug}/series/{username}/{password}/{stream_id_ext:path}")

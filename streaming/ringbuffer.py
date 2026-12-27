@@ -2,7 +2,8 @@
 
 The producer (a thread) appends packet-aligned chunks; a chunk that begins a GOP (a video
 keyframe) carries the PAT+PMT that preceded it. Consumers (asyncio tasks) hold a cursor:
-they join at the most recent GOP start, and one that falls behind the oldest retained data
+they join at the most recent GOP start (or, on request, an older one still held, so
+the player starts with a cushion), and one that falls behind the oldest retained data
 is moved forward to the latest GOP start rather than being handed a gap mid-GOP. Either
 way the consumer is given that GOP's header to send first.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from collections import deque
 
 EOS = "eos"
@@ -18,7 +20,8 @@ OK = "ok"
 
 
 class RingBuffer:
-    def __init__(self, max_bytes: int, max_read_bytes: int = 1024 * 1024):
+    def __init__(self, max_bytes: int, max_read_bytes: int = 1024 * 1024,
+                 clock=time.monotonic):
         self._lock = threading.Lock()
         self._entries: deque[tuple[int, bytes, bytes | None]] = deque()
         self._next_seq = 0
@@ -26,6 +29,8 @@ class RingBuffer:
         self._max_bytes = max_bytes
         self._max_read = max_read_bytes
         self._last_gop: tuple[int, bytes] | None = None
+        self._gops: deque[tuple[int, bytes, float]] = deque()   # retained GOP starts, oldest first
+        self._clock = clock
         self._eos = False
         self._waiters: list[tuple[asyncio.AbstractEventLoop, asyncio.Future]] = []
 
@@ -40,9 +45,12 @@ class RingBuffer:
             self._bytes += len(data)
             if header is not None:
                 self._last_gop = (seq, header)
+                self._gops.append((seq, header, self._clock()))
             while self._bytes > self._max_bytes and len(self._entries) > 1:
                 _, old, _ = self._entries.popleft()
                 self._bytes -= len(old)
+            while self._gops and self._gops[0][0] < self._entries[0][0]:
+                self._gops.popleft()
             self._wake()
 
     def close(self) -> None:
@@ -61,10 +69,22 @@ class RingBuffer:
     def joinable(self) -> bool:
         return self._last_gop is not None
 
-    def join(self) -> tuple[int, bytes] | None:
-        """(cursor, header) for a new consumer at the most recent GOP start, or None."""
+    def join(self, cushion: float = 0) -> tuple[int, bytes] | None:
+        """(cursor, header) for a new consumer, or None if there is no GOP yet.
+
+        By default that is the most recent GOP start. With a cushion it is the newest GOP that
+        arrived at least that many seconds ago, or the oldest one held if none is that old.
+        """
         with self._lock:
-            return self._last_gop
+            if cushion <= 0 or not self._gops:
+                return self._last_gop
+            cutoff = self._clock() - cushion
+            chosen = self._gops[0]
+            for gop in self._gops:
+                if gop[2] > cutoff:
+                    break
+                chosen = gop
+            return chosen[0], chosen[1]
 
     def read(self, cursor: int) -> tuple[bytes, int, str]:
         """Non-blocking. Returns (data, new_cursor, status).
