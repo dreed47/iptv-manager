@@ -150,11 +150,11 @@ def _write_library_for_provider(db: Session, provider_id: int) -> dict:
     try:
         movies = library_picks.list_picks(con, item.id, "movie")
         series = library_picks.list_picks(con, item.id, "series")
+        keep = library_picks.other_provider_dirs(con, item.id)
     finally:
         con.close()
 
     files = {}
-    keep = []
     failed = 0
     base = config.ADVERTISED_BASE_URL
     for stream_id, name in movies:

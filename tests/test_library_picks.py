@@ -2,6 +2,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import library_picks as picks
 
@@ -139,3 +141,51 @@ class TreeTest(unittest.TestCase):
                 picks.write_tree(directory, {"../etc/passwd.strm": "nope"})
             with self.assertRaises(ValueError):
                 picks.write_tree(directory, {"Movies/../../x.strm": "nope"})
+
+
+class SharedLibraryTest(unittest.TestCase):
+    """Every provider writes into one library, so one refresh must not delete another's files."""
+
+    def test_nightly_refresh_keeps_the_titles_of_every_provider(self):
+        import library_routes
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "picks.db")
+            library = os.path.join(directory, "library")
+            con = picks.connect(path)
+            picks.add_pick(con, 1, 11, "movie", "EN - First (2001)")
+            picks.add_pick(con, 2, 21, "movie", "EN - Second (2002)")
+            picks.add_pick(con, 2, 22, "series", "EN - A Show (2003)")
+            con.commit()
+            con.close()
+            old = {"Movies/Gone (1990)/Gone (1990).strm": "x", "TV/A Show (2003)/Season 01/A Show S01E01.strm": "x"}
+            picks.write_tree(library, old)
+
+            providers = [
+                SimpleNamespace(id=i, enabled=1, slug=f"p{i}", proxy_username="u", proxy_password="p") for i in (1, 2)
+            ]
+            episodes = {"episodes": {"1": [{"episode_num": n, "season": 1, "id": n} for n in (1, 2)]}}
+            seen = []
+
+            def files():
+                return sorted(
+                    os.path.relpath(os.path.join(d, f), library)
+                    for d, _, names in os.walk(library) for f in names if f.endswith(".strm")
+                )
+
+            with mock.patch.object(library_routes, "picks_path", return_value=path), \
+                    mock.patch.object(library_routes, "library_dir", return_value=library), \
+                    mock.patch.object(library_routes, "_catalog_row", return_value={"item_id": 1}), \
+                    mock.patch.object(library_routes, "_movie_ext", return_value="mkv"), \
+                    mock.patch.object(library_routes.xtream, "_fetch_series_info_from_row", return_value=episodes):
+                for provider in providers:
+                    db = mock.MagicMock()
+                    db.query.return_value.filter.return_value.first.return_value = provider
+                    self.assertTrue(library_routes._refresh_library_for_provider(db, provider.id)["ok"])
+                    seen.append(files())
+
+            show = "TV/A Show (2003)/Season 01/A Show S01E0"
+            first = "Movies/First (2001)/First (2001).strm"
+            self.assertEqual(seen[0], [first, show + "1.strm"])
+            self.assertEqual(seen[1], [first, "Movies/Second (2002)/Second (2002).strm", show + "1.strm", show + "2.strm"])
+

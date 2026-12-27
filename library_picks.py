@@ -122,6 +122,17 @@ def list_picks(con, provider_id: int, stream_type: str):
     ).fetchall()
 
 
+def other_provider_dirs(con, provider_id: int) -> list:
+    """Folders of titles picked from other providers. All providers share one library."""
+    rows = con.execute(
+        "SELECT stream_type, name FROM picks WHERE provider_id != ?", (int(provider_id),)
+    ).fetchall()
+    return [
+        os.path.dirname(movie_relpath(name)) if kind == "movie" else f"TV/{series_folder(name)}"
+        for kind, name in rows
+    ]
+
+
 def add_pick(con, provider_id: int, stream_id: int, stream_type: str, name: str) -> None:
     if stream_type not in _KINDS:
         raise ValueError("bad type")
