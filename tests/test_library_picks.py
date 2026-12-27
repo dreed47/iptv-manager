@@ -80,9 +80,30 @@ class PickStoreTest(unittest.TestCase):
 
             langs = picks.list_languages(catalog, "movie")
             values = [entry["value"] for entry in langs]
-            self.assertIn("ALL", values)
-            self.assertIn("EN", values)
-            self.assertIn("ES", values)
+            self.assertEqual(values, ["EN", "ES", "ALL", "NONE"])
+            self.assertEqual([entry["label"] for entry in langs][:2], ["English", "Spanish"])
+
+    def test_language_covers_service_copies_and_never_finds_adult_titles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = os.path.join(directory, "catalog.db")
+            con = sqlite3.connect(catalog)
+            con.execute("CREATE TABLE streams (stream_id INTEGER, name TEXT, stream_type TEXT)")
+            names = ["NF - Klaus", "4K-A+ - Klaus", "TOP - 3. Klaus", "ES-TOP - Klaus", "SC - Klaus", "Klaus",
+                     "XXX - Klaus", "XXX-4K - Klaus", *(f"DE - Klaus {n}" for n in range(3000)), "EN - Klaus (2019)"]
+            con.executemany("INSERT INTO streams VALUES (?, ?, 'movie')", enumerate(names, 1))
+            con.commit()
+            con.close()
+
+            def found(language):
+                return {name for _, name in picks.search_catalog(catalog, "movie", "klaus", [], limit=5000, language=language)}
+
+            self.assertEqual(found("EN"), {"NF - Klaus", "4K-A+ - Klaus", "TOP - 3. Klaus", "EN - Klaus (2019)"})
+            self.assertEqual(found("ES"), {"ES-TOP - Klaus"})
+            self.assertEqual(found("NONE"), {"Klaus"})
+            self.assertFalse([name for name in found("ALL") | found("XXX") if "XXX" in name])
+            self.assertIn("SC - Klaus", found("ALL"))
+            self.assertNotIn("XXX", [entry["value"] for entry in picks.list_languages(catalog, "movie")])
+            self.assertEqual(picks.language_of("NF - Klaus"), "EN")
 
 
 class TreeTest(unittest.TestCase):

@@ -11,6 +11,8 @@
   .lib-more summary::-webkit-details-marker, .lib-refresh summary::-webkit-details-marker { display: none; }
   .lib-more summary::before, .lib-refresh summary::before { content: '▸'; }
   .lib-more[open] summary::before, .lib-refresh details[open] summary::before { content: '▾'; }
+  .lib-lang { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.9rem; color: var(--text-muted); }
+  .lib-lang select { width: auto; flex: 0 1 220px; }
   .lib-fields { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px; align-items: end; }
   .lib-fields label { flex: 1 1 200px; font-size: 0.8rem; color: var(--text-muted); }
   .lib-fields .check { flex-basis: 100%; display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 0.9rem; }
@@ -79,7 +81,6 @@
 {% macro hidden(card_kind) %}
 <input type="hidden" name="provider_id" value="{{ pid }}">
 <input type="hidden" name="kind" value="{{ card_kind }}">
-<input type="hidden" name="lang" value="{{ lang }}">
 {% endmacro %}
 {% macro poster(card, searching) %}
 <div class="poster" data-name="{{ card.name|lower }}">
@@ -119,8 +120,17 @@
       <input type="search" name="q" value="{{ q }}" class="form-input" placeholder="Search movies and series" minlength="2" aria-label="Search movies and series" autocomplete="off">
       <button type="submit" class="btn btn-primary">Search</button>
     </div>
+    <label class="lib-lang">Language
+      <select name="lang" form="libLang" class="form-select" {% if not languages %}disabled{% endif %}
+              onchange="this.form.elements.q.value = document.querySelector('#libSearch [name=q]').value; this.form.submit()">
+        {% for option in languages %}
+        <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+        {% if languages and lang not in languages|map(attribute='value') %}<option value="{{ lang }}" selected>{{ lang }}</option>{% endif %}
+      </select>
+    </label>
     <details class="lib-more">
-      <summary>{{ provider.name if provider else 'No provider' }}, {% for option in languages if option.value == lang %}{{ option.label|lower if lang == 'ALL' else option.label }}{% else %}{{ lang }}{% endfor %}</summary>
+      <summary>Provider: {{ provider.name if provider else 'none' }}</summary>
       <div class="lib-fields">
         <label>Provider
           <select name="provider" class="form-select" onchange="this.form.submit()">
@@ -129,15 +139,12 @@
             {% endfor %}
           </select>
         </label>
-        <label>Language
-          <select name="lang" class="form-select" onchange="this.form.submit()">
-            {% for option in languages %}
-            <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
-            {% endfor %}
-          </select>
-        </label>
       </div>
     </details>
+  </form>
+  <form method="post" action="/library/language" id="libLang">
+    {{ hidden(kind) }}
+    <input type="hidden" name="q" value="{{ q }}">
   </form>
 </div>
 
@@ -145,10 +152,10 @@
 <div class="card" id="found">
   <div class="lib-head">
     <h2>Results for “{{ q }}”</h2>
-    <a class="btn btn-sm btn-outline" href="/library?provider={{ pid }}&kind={{ kind }}&lang={{ lang }}" style="margin-left:auto;">Close search</a>
+    <a class="btn btn-sm btn-outline" href="/library?provider={{ pid }}&kind={{ kind }}" style="margin-left:auto;">Close search</a>
   </div>
   {% if not found.movie and not found.series %}
-  <p class="lib-note">Nothing found. Try fewer words{% if lang != 'ALL' %}, or any language{% endif %}.</p>
+  <p class="lib-note">Nothing found. Try fewer words{% if lang != 'ALL' %}, or change Language to Any language{% endif %}.</p>
   {% endif %}
   {% for each, label in [('movie', 'Movies'), ('series', 'Series')] %}
   {% if found[each] %}
@@ -164,7 +171,7 @@
     <h2>Your list</h2>
     <div class="lib-tabs">
       {% for each, label in [('movie', 'Movies'), ('series', 'Series')] %}
-      <a href="/library?provider={{ pid }}&kind={{ each }}&lang={{ lang }}"{% if kind == each %} class="on" aria-current="page"{% endif %}>{{ label }} ({{ counts[each] }})</a>
+      <a href="/library?provider={{ pid }}&kind={{ each }}"{% if kind == each %} class="on" aria-current="page"{% endif %}>{{ label }} ({{ counts[each] }})</a>
       {% endfor %}
     </div>
     {% if selected|length > 12 %}

@@ -17,7 +17,7 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 - **Full M3U Browser** — Browse and preview every channel in the raw (unfiltered) playlist before committing to a filter. Includes provider/category filtering, copy-to-clipboard, and an in-browser stream player for each channel.
 - **Filtered Channel Viewer** — Browse your filtered channel lineup with the same provider/category drill-down and per-row stream playback.
 - **EPG / Guide Data** — Fetches and name-matches guide data automatically; generates a standards-compliant XMLTV file with channel numbers. Unmatched channels receive placeholder "No Guide Data" entries so they remain streamable. EPG rebuilds automatically after each filter save.
-- **Movies and series** — Pick titles on the Movies and series page. Add and Remove save the list. Search supports fuzzy matches for misspellings and has a language filter (EN/ES/etc., plus Any). Refresh writes only that list into Jellyfin movie and TV folders, deletes files for titles you removed, and triggers a Jellyfin scan. It does not change the live tuner. Optional nightly auto-refresh runs movies + series for all enabled providers at a configurable time.
+- **Movies and series** — Pick titles on the Movies and series page. Add and Remove save the list. Search supports fuzzy matches for misspellings and covers one language, English until you choose another next to the search box. Refresh writes only that list into Jellyfin movie and TV folders, deletes files for titles you removed, and triggers a Jellyfin scan. It does not change the live tuner. Optional nightly auto-refresh runs movies + series for all enabled providers at a configurable time.
 - **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Saving a picture updates the guide file and the Jellyfin channel. Reload the channel list.
 - **Channel Number Preservation** — `tvg-chno` values from your provider are passed through to the HDHomeRun lineup and EPG so Plex shows the correct channel numbers.
 - **HDHomeRun Emulation** — Appears as an HDHomeRun tuner on your network; Plex, Jellyfin, and Emby discover it automatically or via manual IP entry.
@@ -101,7 +101,7 @@ Channel numbers flow through the entire stack so what you see in your IPTV app m
 Use `/library` for curated VOD/series imports into Jellyfin libraries.
 
 - **Selected list first** — The page opens on your selected Movies or Series list.
-- **Search + language filter** — Search is fuzzy (typo-tolerant) and can be filtered by language prefix (`EN`, `ES`, etc., plus `Any` and `No prefix`).
+- **Search + language filter** — Search is fuzzy (typo-tolerant) and covers the language chosen on the page, which is remembered. English is the default and includes copies tagged with a streaming service, such as `NF`. Adult titles (`XXX`) are never found.
 - **Search results visibility** — Results render directly under the search controls and use a highlighted results card for quick scanning.
 - **Add / Remove** — Saves picks immediately; no files are written yet.
 - **Refresh feedback** — Pressing Refresh shows an in-progress status message and disables the button to prevent duplicate submits.

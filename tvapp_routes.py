@@ -6,7 +6,7 @@ such a channel by name and play it. Both use the live streaming provider and its
 limit, exactly like /auto/v{n}.
 
 The movie and series lists hold what is picked on the Library page. Other titles can be looked up with
-/find and played by number, but only ones with an English tag (see tvapp_catalog). None of these take
+/find and played by number, but only ones tagged with a language it offers (see tvapp_catalog). None of these take
 the provider connection from someone watching live. No reply includes provider addresses or logins.
 """
 import asyncio
@@ -159,7 +159,7 @@ def refreshed() -> int | None:
 
 
 async def _title(db: Session, provider: Item, number: str, kind: str) -> tuple[dict, sqlite3.Row]:
-    """A title the TV app may show and play, with its catalog row: a picked one, or any with an English tag."""
+    """A title the TV app may show and play, with its catalog row: a picked one, or any in a language it offers."""
     missing = HTTPException(status_code=404, detail=f"{kind.capitalize()} not found")
     if not (number.isascii() and number.isdigit() and len(number) <= 12 and str(int(number)) == number):
         raise missing
@@ -217,6 +217,7 @@ class Wanted(BaseModel):
 
 class Search(BaseModel):
     titles: list[Wanted] = Field(max_length=1000)
+    language: Literal[tuple(tvapp_catalog.TAGS)] = "en"
 
 
 @router.post("/find")
@@ -227,7 +228,7 @@ async def find_titles(body: Search, db: Session = Depends(get_db)):
 
     def look():
         have = {kind: {int(p["id"]) for p in picked(provider.id, kind)} for kind in ("movie", "series")}
-        return tvapp_catalog.find(cache.db_path, [w.model_dump() for w in body.titles], have)
+        return tvapp_catalog.find(cache.db_path, [w.model_dump() for w in body.titles], have, body.language)
 
     return {"found": await asyncio.to_thread(look)}
 

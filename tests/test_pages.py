@@ -104,8 +104,22 @@ class PagesTest(unittest.TestCase):
 
     def test_search_covers_movies_and_series(self):
         html = self.page("/library?provider=2&kind=movie&q=zebra")
-        self.assertIn("Movies (2)", html)
+        self.assertIn("Movies (1)", html)
         self.assertIn("Series (1)", html)
+
+    def test_search_is_english_until_another_language_is_chosen(self):
+        path = "/library?provider=2&kind=movie&q=zebra"
+        self.assertIn('value="EN" selected>English<', self.page(path))
+        self.assertNotIn("zebra rouge", self.page(path + "&lang=ALL"))
+        html = self.client.post("/library/language", data={"provider_id": 2, "kind": "movie", "q": "zebra", "lang": "FR"}).text
+        self.assertIn('value="FR" selected>French<', html)
+        self.assertIn("zebra rouge", html)
+        self.assertNotIn("zebra tales", html)
+        self.assertIn('value="FR" selected>', self.page("/library?provider=2&kind=series"))
+        self.client.post("/library/language", data={"lang": "ALL"})
+        self.assertIn("Movies (2)", self.page(path))
+        self.client.post("/library/language", data={"lang": "<b>"})
+        self.assertIn('value="EN" selected>', self.page(path))
 
     def test_search_marks_titles_already_on_the_list(self):
         self.assertNotIn("On your list", self.page("/library?provider=2&q=zebra"))

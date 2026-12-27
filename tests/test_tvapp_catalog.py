@@ -19,6 +19,7 @@ CATALOG = (
     (20, "4K-A+ - Severance (2022) (US)", "series"), (21, "EN - Ghosts (GB)", "series"), (22, "EN - Ghosts (US)", "series"),
     (30, "EN-TOP - 10. Heat (1995)", "movie"), (31, "EN - 10 Things I Hate About You (1999)", "movie"),
     (32, "TOP - 12 Angry Men (1957)", "movie"),
+    (33, "ES - Klaus (2019)", "movie"), (34, "4K-ES - Klaus (2019)", "movie"), (35, "ES-TOP - 4. Heat (1995)", "movie"),
     (40, "D+ - Pokemon - Lets Go (2020)", "series"), (50, "EN - \u041c\u043e\u0441\u043a\u0432\u0430", "movie"),
 )
 
@@ -48,6 +49,16 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(tvapp_catalog.split_name("EN - (2012)")["title"], "(2012)")
         for name in ("XXX - Film (2020)", "SC - Film", "4K -SC- Film", "Film", "", None):
             self.assertIsNone(tvapp_catalog.split_name(name), name)
+
+    def test_other_languages_are_found_only_when_asked_for(self):
+        def ids(language):
+            wanted = [want("Klaus", 2019), want("Heat", 1995)]
+            return [f and (f["id"], f["id_4k"]) for f in tvapp_catalog.find(self.path, wanted, {}, language)]
+        self.assertEqual(ids("en"), [("2", "3"), ("30", None)])
+        self.assertEqual(ids("es"), [("33", "34"), ("35", None)])
+        self.assertEqual(ids("fr"), [None, None])
+        self.assertEqual(tvapp_catalog.split_name("FR-4K - Film")["is_4k"], True)
+        self.assertFalse([tag for tags in tvapp_catalog.TAGS.values() for tag in tags if "XXX" in tag])
 
     def test_regular_copy_first_with_the_4k_one_beside_it(self):
         found, = tvapp_catalog.find(self.path, [want("Klaus", 2019, service="netflix")], {})
@@ -97,6 +108,9 @@ class CatalogTest(unittest.TestCase):
         reply = client.post("/api/tv/find", json={"titles": [
             {"kind": "movie", "title": "Nothing"}, {"kind": "movie", "title": "Heat", "year": 1995, "service": "unheard of"}]})
         self.assertEqual(reply.json(), {"found": [None, {"id": "30", "is_4k": False, "id_4k": None, "picked": False}]})
+        spanish = client.post("/api/tv/find", json={"titles": [{"kind": "movie", "title": "Heat"}], "language": "es"})
+        self.assertEqual(spanish.json()["found"][0]["id"], "35")
+        self.assertEqual(client.post("/api/tv/find", json={"titles": [], "language": "xx"}).status_code, 422)
         self.assertEqual(client.post("/api/tv/find", json={"titles": [{"kind": "live", "title": "x"}]}).status_code, 422)
 
 

@@ -72,13 +72,13 @@ def _kind(value: str) -> str:
     return "series" if value == "series" else "movie"
 
 
-def _clean_lang(value: str) -> str:
-    text = (value or "ALL").strip().upper()
+def _clean_lang(value: str | None) -> str:
+    text = (value or "EN").strip().upper()
     if text in ("ALL", "NONE"):
         return text
     if len(text) in (2, 3, 4) and text.isalpha():
         return text
-    return "ALL"
+    return "EN"
 
 
 def _seed_once(con, catalog_path: str) -> None:
@@ -112,7 +112,7 @@ def _catalog_row(catalog_path: str, stream_id: int):
 
 
 def _back(provider_id: int, kind: str, **extra) -> str:
-    params = {"provider": str(provider_id), "kind": kind, "lang": str(extra.pop("lang", "ALL") or "ALL")}
+    params = {"provider": str(provider_id), "kind": kind}
     for key, value in extra.items():
         if value:
             params[key] = str(value)
@@ -363,7 +363,6 @@ async def library_page(
     provider: str = "",
     kind: str = "movie",
     q: str = "",
-    lang: str = "ALL",
     added: str = "",
     removed: str = "",
     refreshed: str = "",
@@ -374,12 +373,12 @@ async def library_page(
 ):
     item, providers = _selected_provider(db, provider)
     selected_kind = _kind(kind)
-    selected_lang = _clean_lang(lang)
+    selected_lang = _clean_lang(get_app_config(db, "library_language"))
     loaded = {
         "counts": {"movie": 0, "series": 0},
         "selected": [],
         "found": {"movie": [], "series": []},
-        "languages": [{"value": "ALL", "label": "Any language", "count": None}],
+        "languages": [],
     }
     undo = None
     if item:
@@ -422,23 +421,21 @@ async def library_add(
     kind: str = Form(...),
     stream_id: int = Form(...),
     q: str = Form(""),
-    lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
     selected_kind = _kind(kind)
-    selected_lang = _clean_lang(lang)
     item = db.query(Item).filter(Item.id == provider_id, Item.enabled == 1).first()
     if not item:
         return RedirectResponse("/library?error=Provider+not+found", status_code=303)
     row = _catalog_row(os.path.join(config.M3U_DIR, f"catalog_{item.id}.db"), stream_id)
     if not row or row.get("stream_type") != selected_kind:
-        return RedirectResponse(_back(item.id, selected_kind, error="Title+not+found", lang=selected_lang), status_code=303)
+        return RedirectResponse(_back(item.id, selected_kind, error="Title+not+found"), status_code=303)
     con = library_picks.connect(picks_path())
     try:
         library_picks.add_pick(con, item.id, stream_id, selected_kind, row["name"])
     finally:
         con.close()
-    return RedirectResponse(_back(item.id, selected_kind, q=q, lang=selected_lang, added="1"), status_code=303)
+    return RedirectResponse(_back(item.id, selected_kind, q=q, added="1"), status_code=303)
 
 
 @router.post("/library/remove")
@@ -447,7 +444,6 @@ async def library_remove(
     kind: str = Form(...),
     stream_id: int = Form(...),
     q: str = Form(""),
-    lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
     con = library_picks.connect(picks_path())
@@ -455,7 +451,20 @@ async def library_remove(
         library_picks.remove_pick(con, provider_id, stream_id)
     finally:
         con.close()
-    return RedirectResponse(_back(provider_id, _kind(kind), q=q, lang=_clean_lang(lang), removed=str(stream_id)), status_code=303)
+    return RedirectResponse(_back(provider_id, _kind(kind), q=q, removed=str(stream_id)), status_code=303)
+
+
+@router.post("/library/language")
+async def library_language_save(
+    lang: str = Form("EN"),
+    provider_id: int = Form(0),
+    kind: str = Form("movie"),
+    q: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """The language that searches use, until it is changed again."""
+    set_app_config(db, "library_language", _clean_lang(lang))
+    return RedirectResponse(_back(provider_id, _kind(kind), q=q), status_code=303)
 
 
 @router.post("/library/schedule")
@@ -464,7 +473,6 @@ async def library_schedule_save(
     nightly_time: str = Form(_SCHEDULE_DEFAULT_TIME),
     provider_id: int = Form(0),
     kind: str = Form("movie"),
-    lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
     enabled = "1" if nightly_enabled in ("1", "true", "on", "yes") else "0"
@@ -472,7 +480,7 @@ async def library_schedule_save(
     set_app_config(db, "library_nightly_enabled", enabled)
     set_app_config(db, "library_nightly_time", schedule_time)
     return RedirectResponse(
-        _back(provider_id, _kind(kind), lang=_clean_lang(lang), scheduled="1"),
+        _back(provider_id, _kind(kind), scheduled="1"),
         status_code=303,
     )
 
@@ -488,7 +496,6 @@ def _movie_ext(stream_id: int, tvg_id: str, item_id: int, db: Session) -> str:
 async def library_refresh(
     provider_id: int = Form(...),
     kind: str = Form("movie"),
-    lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
     try:
@@ -496,16 +503,15 @@ async def library_refresh(
         result = await asyncio.to_thread(_refresh_library_for_provider, db, provider_id)
     except Exception:
         logger.exception("library refresh write failed")
-        return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), error="Refresh+failed"), status_code=303)
+        return RedirectResponse(_back(provider_id, _kind(kind), error="Refresh+failed"), status_code=303)
 
     if not result.get("ok"):
-        return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), error=result.get("error") or "Refresh+failed"), status_code=303)
+        return RedirectResponse(_back(provider_id, _kind(kind), error=result.get("error") or "Refresh+failed"), status_code=303)
 
     return RedirectResponse(
         _back(
             provider_id,
             _kind(kind),
-            lang=_clean_lang(lang),
             refreshed=str(result.get("written", 0)),
             failed=str(result.get("failed", 0)) if result.get("failed", 0) else "",
         ),

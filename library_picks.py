@@ -11,11 +11,19 @@ import sqlite3
 import unicodedata
 from datetime import datetime, timezone
 
+import tvapp_catalog
+
 _LANG = re.compile(r"^[A-Za-z0-9-]{2,12}\s+-\s*")
 _LANG_PREFIX = re.compile(r"^([A-Za-z0-9-]{2,12})\s+-\s*")
 _YEAR = re.compile(r"\((19|20)\d{2}\)")
 _BAD = re.compile(r"[\\/:*?\"<>|]+")
 _KINDS = ("movie", "series")
+_ADULT = "XXX"                  # never found or offered, whatever the language
+LANGUAGE_NAMES = {
+    "EN": "English", "ES": "Spanish", "FR": "French", "DE": "German", "IT": "Italian", "PT": "Portuguese",
+    "NL": "Dutch", "PL": "Polish", "TR": "Turkish", "GR": "Greek", "RO": "Romanian", "BG": "Bulgarian",
+    "AL": "Albanian", "DK": "Danish", "SE": "Swedish", "NO": "Norwegian", "RU": "Russian",
+}
 
 
 def clean_title(name: str) -> str:
@@ -161,6 +169,9 @@ def _trigrams(text: str) -> set[str]:
 
 
 def _name_language(name: str) -> str:
+    offered = tvapp_catalog.language_of(name)       # also knows that "NF - Klaus" is English
+    if offered:
+        return offered.upper()
     text = (name or "").strip()
     match = _LANG_PREFIX.match(text)
     prefix = ""
@@ -176,6 +187,8 @@ def _name_language(name: str) -> str:
     known = {"EN", "ES", "FR", "DE", "PT", "NL", "IT", "TR", "PL", "GR", "RO", "BG", "IR", "SC", "AL", "DK", "IL"}
     if prefix in known:
         return prefix
+    if _ADULT in prefix.split("-"):
+        return _ADULT
     if "-" in prefix:
         parts = [part for part in prefix.split("-") if part]
         # Prefer explicit EN tag when compound prefixes are used (EN-TOP, IN-EN, etc.).
@@ -198,9 +211,11 @@ def language_of(name: str) -> str:
 
 def _matches_language(name: str, language: str) -> bool:
     lang = (language or "ALL").strip().upper()
+    detected = _name_language(name)
+    if detected == _ADULT:
+        return False
     if lang in ("", "ALL"):
         return True
-    detected = _name_language(name)
     if lang == "NONE":
         return detected == ""
     if not re.fullmatch(r"[A-Z]{2,4}", lang):
@@ -209,7 +224,7 @@ def _matches_language(name: str, language: str) -> bool:
 
 
 def list_languages(catalog_path: str, stream_type: str, limit: int = 20):
-    """Return language prefixes present in this provider catalog for one type."""
+    """The languages to choose from for one type: English, the others by name, any, then titles without a code."""
     if stream_type not in _KINDS:
         return []
     con = sqlite3.connect(catalog_path)
@@ -223,14 +238,17 @@ def list_languages(catalog_path: str, stream_type: str, limit: int = 20):
     counts = {}
     for (name,) in rows:
         code = _name_language(name)
-        if not code:
+        if not code or code == _ADULT:
             continue
         counts[code] = counts.get(code, 0) + 1
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[: int(limit)]
-    out = [{"value": "ALL", "label": "Any language", "count": None}]
-    for lang, total in ordered:
-        out.append({"value": lang, "label": lang, "count": int(total)})
-    out.append({"value": "NONE", "label": "No prefix", "count": None})
+    out = [
+        {"value": lang, "label": LANGUAGE_NAMES.get(lang, lang), "count": int(total)}
+        for lang, total in {"EN": 0, **dict(ordered)}.items()
+    ]
+    out.sort(key=lambda entry: (entry["value"] != "EN", entry["value"] not in LANGUAGE_NAMES, entry["label"]))
+    out.append({"value": "ALL", "label": "Any language", "count": None})
+    out.append({"value": "NONE", "label": "No language code", "count": None})
     return out
 
 
@@ -274,6 +292,8 @@ def search_catalog(
 
     wanted_lang = (language or "ALL").strip().upper()
     con = sqlite3.connect(catalog_path)
+    # In the query, not after it, so titles in other languages don't use up its limit.
+    con.create_function("in_language", 1, lambda name: _matches_language(name, wanted_lang), deterministic=True)
     try:
         rows = []
 
@@ -284,14 +304,14 @@ def search_catalog(
             sql = (
                 "SELECT stream_id, name FROM streams "
                 "WHERE stream_type = ? AND (name LIKE ? OR (" + token_clause + ")) "
-                "ORDER BY name COLLATE NOCASE LIMIT ?"
+                "AND in_language(name) ORDER BY name COLLATE NOCASE LIMIT ?"
             )
             first = con.execute(sql, [stream_type, *params, *token_params, max(limit * 30, 2000)]).fetchall()
         else:
             sql = (
                 "SELECT stream_id, name FROM streams "
                 "WHERE stream_type = ? AND name LIKE ? "
-                "ORDER BY name COLLATE NOCASE LIMIT ?"
+                "AND in_language(name) ORDER BY name COLLATE NOCASE LIMIT ?"
             )
             first = con.execute(sql, [stream_type, *params, max(limit * 30, 2000)]).fetchall()
         rows.extend(first)
@@ -309,7 +329,7 @@ def search_catalog(
             sql = (
                 "SELECT stream_id, name FROM streams "
                 "WHERE stream_type = ? AND (" + fuzzy_clause + ") "
-                "LIMIT ?"
+                "AND in_language(name) LIMIT ?"
             )
             second = con.execute(sql, [stream_type, *fuzzy_params, 5000]).fetchall()
             rows.extend(second)
@@ -320,8 +340,6 @@ def search_catalog(
     for stream_id, name in rows:
         sid = int(stream_id)
         if sid in exclude:
-            continue
-        if not _matches_language(name, wanted_lang):
             continue
         score = _score(q_norm, q_grams, tokens, name)
         if score < 0.38:
