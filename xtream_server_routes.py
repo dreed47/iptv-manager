@@ -1920,6 +1920,32 @@ async def play_movie(stream_id: int, request: Request, db: Session, item: Item):
     return result
 
 
+def episode_url(stream_id: str) -> Optional[str]:
+    """The provider's address for an episode, once _fetch_series_info_from_row has seen its series."""
+    with _episode_cache_lock:
+        return _episode_cache.get(int(stream_id))
+
+
+async def play_episode(stream_id: int, upstream_url: str, request: Request, db: Session, item: Item):
+    """Stream one episode for the TV app."""
+    client_ip = request.client.host if request.client else "unknown"
+    max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
+    session_id = str(uuid.uuid4())
+    item_id = item.id
+    admitted, active_count = try_admit_session(client_ip, f"Series:{stream_id}", item_id, max_sessions, session_id)
+    if not admitted:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
+            headers={"Retry-After": "30"},
+        )
+    db.close()
+    return await _proxy_finite_stream(
+        upstream_url, request, "video/mp4",
+        stream_label=f"Series:{stream_id}", item_id=item_id, session_id=session_id,
+    )
+
+
 @router.get("/{provider_slug}/movie/{username}/{password}/{stream_id_ext:path}")
 async def proxy_vod(
     provider_slug: str,

@@ -1,12 +1,12 @@
-"""Provider channels and picked movies for the iptv-me TV app.
+"""Provider channels, picked movies and picked series for the iptv-me TV app.
 
 One-off sports feeds ("NFL | 11 - 1pm Panthers at Steelers") come and go daily, so adding them
 to the HDHomeRun lineup would clutter Plex and Jellyfin. The channel endpoints let the TV app find
 such a channel by name and play it. Both use the live streaming provider and its connection
 limit, exactly like /auto/v{n}.
 
-The movie endpoints cover only movies picked on the Library page, and never take the provider
-connection from someone watching live. No reply includes provider addresses or logins.
+The movie and series endpoints cover only what is picked on the Library page, and never take the
+provider connection from someone watching live. No reply includes provider addresses or logins.
 """
 import asyncio
 import logging
@@ -124,17 +124,17 @@ async def stream_provider_channel(number: str, request: Request, cushion: float 
     )
 
 
-def picked_movies(provider_id: int) -> list[dict]:
-    """Movies picked on the Library page, by title. added is UTC."""
+def picked(provider_id: int, kind: str) -> list[dict]:
+    """The movies or series picked on the Library page, by title. added is UTC."""
     con = library_picks.connect(library_routes.picks_path())
     try:
         rows = con.execute(
-            "SELECT stream_id, name, added_at FROM picks WHERE provider_id = ? AND stream_type = 'movie'",
-            (provider_id,),
+            "SELECT stream_id, name, added_at FROM picks WHERE provider_id = ? AND stream_type = ?",
+            (provider_id, kind),
         ).fetchall()
     finally:
         con.close()
-    movies = [
+    found = [
         {
             "id": str(number),
             "title": library_picks.short_show(name),
@@ -144,14 +144,14 @@ def picked_movies(provider_id: int) -> list[dict]:
         }
         for number, name, added in rows
     ]
-    return sorted(movies, key=lambda movie: (movie["title"].lower(), movie["id"]))
+    return sorted(found, key=lambda pick: (pick["title"].lower(), pick["id"]))
 
 
-def _picked(provider: Item, number: str) -> dict:
-    for movie in picked_movies(provider.id):
-        if movie["id"] == number:
-            return movie
-    raise HTTPException(status_code=404, detail="Movie not found")
+def _picked(provider: Item, number: str, kind: str) -> dict:
+    for pick in picked(provider.id, kind):
+        if pick["id"] == number:
+            return pick
+    raise HTTPException(status_code=404, detail=f"{kind.capitalize()} not found")
 
 
 def _picture(value, private: list[str]) -> str:
@@ -168,31 +168,35 @@ def _words(value) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def movie_details(info: dict, private: list[str]) -> dict:
+def _number(value) -> int:
     try:
-        seconds = max(0, int(info.get("duration_secs") or 0))
+        return max(0, int(value or 0))
     except (TypeError, ValueError):
-        seconds = 0
+        return 0
+
+
+def details_of(info: dict, private: list[str]) -> dict:
     return {
         "plot": _words(info.get("plot")) or _words(info.get("description")),
         "genres": [g.strip() for g in re.split(r"[,/|]", _words(info.get("genre"))) if g.strip()],
-        "seconds": seconds,
+        "seconds": _number(info.get("duration_secs")),
         "rating": str(info.get("rating") or ""),
-        "poster": _picture(info.get("movie_image"), private) or _picture(info.get("cover_big"), private),
+        "poster": _picture(info.get("movie_image"), private) or _picture(info.get("cover_big"), private)
+        or _picture(info.get("cover"), private),
         "backdrop": _picture(info.get("backdrop_path"), private),
     }
 
 
 @router.get("/movies")
 async def list_movies(db: Session = Depends(get_db)):
-    return {"movies": await asyncio.to_thread(picked_movies, streaming_provider(db).id)}
+    return {"movies": await asyncio.to_thread(picked, streaming_provider(db).id, "movie")}
 
 
-async def _catalog_row(db: Session, provider: Item, number: str):
+async def _catalog_row(db: Session, provider: Item, number: str, kind: str):
     cache = await xtream.get_xtream_cache(db, provider)
     row = await asyncio.to_thread(xtream._catalog_lookup, cache.db_path, int(number))
-    if not row or row["stream_type"] != "movie":
-        raise HTTPException(status_code=404, detail="Movie is no longer in the provider's list")
+    if not row or row["stream_type"] != kind:
+        raise HTTPException(status_code=404, detail=f"{kind.capitalize()} is no longer in the provider's list")
     return row
 
 
@@ -200,16 +204,24 @@ async def _catalog_row(db: Session, provider: Item, number: str):
 async def get_movie(number: str, db: Session = Depends(get_db)):
     """One picked movie with plot, genres and pictures. Asks the provider, so callers should cache it."""
     provider = streaming_provider(db)
-    movie = await asyncio.to_thread(_picked, provider, number)
-    row = await _catalog_row(db, provider, number)
+    movie = await asyncio.to_thread(_picked, provider, number, "movie")
+    row = await _catalog_row(db, provider, number, "movie")
     reply = await asyncio.to_thread(xtream._fetch_vod_info, row["tvg_id"], provider)
     if reply is None:
         raise HTTPException(status_code=502, detail="The provider did not send the movie's details")
     info = reply.get("info") if isinstance(reply, dict) else None
     private = [provider.username, provider.user_pass]
-    details = movie_details(info if isinstance(info, dict) else {}, private)
+    details = details_of(info if isinstance(info, dict) else {}, private)
     details["poster"] = details["poster"] or _picture(row["logo"], private)
     return {**movie, **details}
+
+
+def _make_room(provider: Item, client_ip: str) -> None:
+    limit = int(provider.max_sessions) if provider.max_sessions is not None else 1
+    if not registry.make_room(provider.id, client_ip, limit):
+        raise HTTPException(
+            status_code=429, detail="Provider connection is in use", headers={"Retry-After": "30"},
+        )
 
 
 @router.get("/movies/{number}/stream")
@@ -217,10 +229,85 @@ async def stream_movie(number: str, request: Request, db: Session = Depends(get_
     """Play a picked movie. Range requests work, so players can skip around."""
     client_ip = _allowed_client(request)
     provider = streaming_provider(db)
-    await asyncio.to_thread(_picked, provider, number)
-    limit = int(provider.max_sessions) if provider.max_sessions is not None else 1
-    if not registry.make_room(provider.id, client_ip, limit):
-        raise HTTPException(
-            status_code=429, detail="Provider connection is in use", headers={"Retry-After": "30"},
-        )
+    await asyncio.to_thread(_picked, provider, number, "movie")
+    _make_room(provider, client_ip)
     return await xtream.play_movie(int(number), request, db, provider)
+
+
+_EPISODE_CODE = re.compile(r"\bS\d{1,3}\s*E\d{1,4}\b[\s:.-]*(.*)$", re.IGNORECASE)
+
+
+def episode_name(title) -> str:
+    """"EN - Andor - S01E01 - Kassa" becomes "Kassa". Many episodes have no name of their own."""
+    match = _EPISODE_CODE.search(_words(title))
+    return match.group(1).strip() if match else ""
+
+
+def episode_list(seasons: dict, private: list[str]) -> list[dict]:
+    """Every episode in viewing order, with the specials (season 0) last."""
+    episodes = []
+    for key, listed in seasons.items():
+        for ep in listed:
+            info = ep.get("info") if isinstance(ep.get("info"), dict) else {}
+            season = ep.get("season")
+            episodes.append({
+                "id": ep["id"],
+                "season": _number(key if season in (None, "") else season),
+                "number": _number(ep.get("episode_num")),
+                "name": episode_name(ep.get("title")),
+                "plot": _words(info.get("plot")) or _words(info.get("overview")),
+                "seconds": _number(info.get("duration_secs")),
+                "aired": _words(info.get("air_date")) or _words(info.get("releasedate")),
+                "picture": _picture(info.get("movie_image"), private) or _picture(info.get("cover_big"), private),
+            })
+    return sorted(episodes, key=lambda ep: (ep["season"] == 0, ep["season"], ep["number"]))
+
+
+# Which episodes each picked series has, so that skipping around doesn't ask the provider every time.
+_series_episodes: dict[str, set[str]] = {}
+
+
+async def _series_info(db: Session, provider: Item, number: str) -> dict:
+    row = await _catalog_row(db, provider, number, "series")
+    reply = await asyncio.to_thread(xtream._fetch_series_info_from_row, row, db)
+    if not reply["episodes"]:       # also what a failed request looks like
+        raise HTTPException(status_code=502, detail="The provider did not send the series' episodes")
+    _series_episodes[number] = {ep["id"] for listed in reply["episodes"].values() for ep in listed}
+    return reply
+
+
+@router.get("/series")
+async def list_series(db: Session = Depends(get_db)):
+    return {"series": await asyncio.to_thread(picked, streaming_provider(db).id, "series")}
+
+
+@router.get("/series/{number}")
+async def get_series(number: str, db: Session = Depends(get_db)):
+    """One picked series with its details and episodes. Asks the provider, so callers should cache it."""
+    provider = streaming_provider(db)
+    series = await asyncio.to_thread(_picked, provider, number, "series")
+    reply = await _series_info(db, provider, number)
+    private = [provider.username, provider.user_pass]
+    info = reply["info"] if isinstance(reply["info"], dict) else {}
+    details = details_of(info, private)
+    del details["seconds"]
+    return {**series, **details, "episodes": episode_list(reply["episodes"], private)}
+
+
+@router.get("/series/{number}/episodes/{episode}/stream")
+async def stream_episode(number: str, episode: str, request: Request, db: Session = Depends(get_db)):
+    """Play one episode of a picked series. Range requests work, so players can skip around."""
+    client_ip = _allowed_client(request)
+    provider = streaming_provider(db)
+    await asyncio.to_thread(_picked, provider, number, "series")
+    url = xtream.episode_url(episode) if episode in _series_episodes.get(number, ()) else None
+    if url is None:
+        await _series_info(db, provider, number)
+        url = xtream.episode_url(episode) if episode in _series_episodes[number] else None
+    if url is None:
+        raise HTTPException(status_code=404, detail="Episode not found")
+    _make_room(provider, client_ip)
+    reply = await xtream.play_episode(int(episode), url, request, db, provider)
+    if reply.status_code == 502:
+        _series_episodes.pop(number, None)      # the file may have been replaced: look again next time
+    return reply

@@ -136,7 +136,7 @@ Replace a channel picture without changing the stream address.
 | `epg_manager.py` | EPG fetching, name-matching, and XMLTV generation |
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |
-| `tvapp_routes.py` | Channel search and playback, and picked movies, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`) |
+| `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |

@@ -7,6 +7,7 @@ from unittest import mock
 import m3u_browser_index
 import tvapp_routes
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from models import get_db
 
@@ -182,6 +183,113 @@ class TvMoviesTest(unittest.TestCase):
         stopped = self.engine("testclient")
         self.assertEqual(self.client.get("/api/tv/movies/71/stream").status_code, 200)
         self.assertEqual((stopped, len(self.played)), (["preempted"], 1))
+
+
+class TvSeriesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.picks = os.path.join(self.dir.name, "library_picks.db")
+        self.urls, self.played, self.status, self.asked = {}, [], 200, 0
+        self.seasons = {
+            "0": [{"id": "7000000009", "episode_num": 1, "title": "EN - Andor - S00E01 - Extra", "info": []}],
+            "2": [{"id": "7000000003", "episode_num": "1", "season": 2, "title": "EN - Andor - S02E01"}],
+            "1": [
+                {"id": "7000000002", "episode_num": 2, "title": "EN - Andor - S01E02 - That Would Be Me", "info": {
+                    "duration_secs": 2400, "air_date": "2022-09-21", "plot": "He hides.",
+                    "movie_image": "http://pictures.test/2.jpg"}},
+                {"id": "7000000001", "episode_num": 1, "title": "Kassa", "info": {
+                    "duration_secs": "n/a", "movie_image": "http://provider.test/person/secret/1.jpg"}}],
+        }
+
+        async def cache(_db, _item):
+            return SimpleNamespace(db_path="unused")
+
+        def fetch(_row, _db):
+            self.asked += 1
+            for listed in self.seasons.values():
+                for ep in listed:
+                    self.urls[int(ep["id"])] = "http://provider.test/series/person/secret/" + ep["id"]
+            return {"info": {"plot": "A thief.", "genre": "Drama / Sci-Fi & Fantasy", "cover": "http://pictures.test/c.jpg"},
+                    "episodes": self.seasons}
+
+        async def play(number, url, _request, _db, _item):
+            self.played.append((number, url))
+            return JSONResponse({}, status_code=self.status)
+
+        provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
+        for target, name, value in (
+            (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
+            (tvapp_routes, "streaming_provider", lambda _db: provider),
+            (tvapp_routes, "_series_episodes", {}),
+            (tvapp_routes.xtream, "_episode_cache", self.urls),
+            (tvapp_routes.xtream, "get_xtream_cache", cache),
+            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, _number: {"stream_type": "series", "logo": ""}),
+            (tvapp_routes.xtream, "_fetch_series_info_from_row", fetch),
+            (tvapp_routes.xtream, "play_episode", play),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        con = tvapp_routes.library_picks.connect(self.picks)
+        for provider_id, number, kind, name in (
+            (7, 81, "series", "EN - Andor (2022)"), (7, 82, "movie", "EN - A Film (2001)"), (1, 83, "series", "Other (2001)"),
+        ):
+            tvapp_routes.library_picks.add_pick(con, provider_id, number, kind, name)
+        con.close()
+        app = FastAPI()
+        app.include_router(tvapp_routes.router)
+        app.dependency_overrides[get_db] = lambda: None
+        self.client = TestClient(app)
+
+    def play(self, series, episode):
+        return self.client.get(f"/api/tv/series/{series}/episodes/{episode}/stream").status_code
+
+    def test_lists_only_picked_series_of_this_provider(self):
+        series = self.client.get("/api/tv/series").json()["series"]
+        self.assertEqual([(s["id"], s["title"], s["year"]) for s in series], [("81", "Andor", "2022")])
+
+    def test_details_list_the_episodes_in_viewing_order(self):
+        reply = self.client.get("/api/tv/series/81")
+        series = reply.json()
+        self.assertEqual((series["plot"], series["genres"], series["poster"]),
+                         ("A thief.", ["Drama", "Sci-Fi & Fantasy"], "http://pictures.test/c.jpg"))
+        self.assertEqual([(e["season"], e["number"], e["name"]) for e in series["episodes"]],
+                         [(1, 1, ""), (1, 2, "That Would Be Me"), (2, 1, ""), (0, 1, "Extra")])
+        self.assertEqual(series["episodes"][1], {
+            "id": "7000000002", "season": 1, "number": 2, "name": "That Would Be Me", "plot": "He hides.",
+            "seconds": 2400, "aired": "2022-09-21", "picture": "http://pictures.test/2.jpg"})
+        self.assertNotIn("secret", reply.text)
+
+    def test_no_episodes_is_an_error(self):
+        self.seasons = {}
+        self.assertEqual(self.client.get("/api/tv/series/81").status_code, 502)
+
+    def test_plays_only_episodes_of_a_picked_series(self):
+        self.assertEqual(self.play(81, "7000000002"), 200)
+        self.assertEqual(self.played, [(7000000002, "http://provider.test/series/person/secret/7000000002")])
+        self.urls[7000000099] = "http://provider.test/another-series"
+        for series, episode in ((81, "7000000099"), (81, "abc"), (82, "7000000002"), (83, "7000000002"), ("x", "7000000002")):
+            self.assertEqual(self.play(series, episode), 404, (series, episode))
+        self.assertEqual(len(self.played), 1)
+
+    def test_skipping_around_does_not_ask_the_provider_again(self):
+        self.play(81, "7000000002")
+        self.play(81, "7000000002")
+        self.assertEqual(self.asked, 1)
+        self.urls.clear()                           # dropped from the shared cache
+        self.assertEqual((self.play(81, "7000000002"), self.asked), (200, 2))
+
+    def test_a_failed_episode_is_looked_up_again(self):
+        self.status = 502
+        self.play(81, "7000000002")
+        self.play(81, "7000000002")
+        self.assertEqual(self.asked, 2)
+
+    def test_never_takes_the_connection_from_another_live_viewer(self):
+        with mock.patch.object(tvapp_routes.registry, "make_room", return_value=False):
+            self.assertEqual(self.play(81, "7000000002"), 429)
+        self.assertEqual(self.played, [])
 
 
 if __name__ == "__main__":
