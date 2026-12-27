@@ -270,7 +270,7 @@ Tell the user, in a few lines:
 - how many channels they have, which are missing, and which have no guide
 - how many people can watch at once
 - how to change channels: `$BASE/hdhomerun`, or ask an agent
-- how to update: run `./update.sh` in the folder when nobody is watching. It restarts the app.
+- how to update: the dashboard says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app.
 
 If they want IPTV Me, continue with its `agent.md`.
 

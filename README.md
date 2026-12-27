@@ -137,6 +137,18 @@ Replace a channel picture without changing the stream address.
 - Saving a picture updates the guide icon and, if Jellyfin is configured, replaces the channel picture. Reload the channel list. A guide refresh does not replace a picture already on the channel.
 - `logos/` is bind-mounted, so a container rebuild does not wipe the pictures. The folder is not in git.
 
+## Updates
+
+The dashboard shows **Update available** when a new version is published, with what changed. To update, run this in the `iptv-manager` folder when nobody is watching:
+
+```sh
+./update.sh
+```
+
+Your settings stay. If the new version can't be built, the running one stays up. Nothing updates by itself.
+
+The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and restart. See [CHANGELOG.md](CHANGELOG.md) for all versions.
+
 ## File Structure
 
 | File/Dir | Purpose |
@@ -154,6 +166,7 @@ Replace a channel picture without changing the stream address.
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |
 | `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
+| `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |
@@ -173,6 +186,7 @@ Replace a channel picture without changing the stream address.
 | `docker-compose.yml` | Container definition (includes NET_ADMIN and /dev/net/tun for VPN) |
 | `restart_container.sh` | Rebuild and restart via docker compose |
 | `update.sh` | Git pull + rebuild + restart |
+| `VERSION`, `CHANGELOG.md` | This version's number, and what changed in each version |
 
 ## Media Server Setup
 

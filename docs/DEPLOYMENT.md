@@ -460,6 +460,8 @@ Or toggle it at runtime from the web UI without editing any files.
 
 ## Updating from Git
 
+The dashboard shows **Update available** when a new version is published.
+
 ```sh
 ./update.sh             # git pull + incremental rebuild
 ./update.sh --no-cache  # git pull + full clean rebuild

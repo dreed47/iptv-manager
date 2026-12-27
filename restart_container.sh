@@ -15,12 +15,14 @@ else
     CONTAINER_NAME=iptv-app
 fi
 
+# Build first: if the build fails, the running copy stays up.
+# shellcheck disable=SC2086
+docker compose -f "${WD}/docker-compose.yml" build ${NO_CACHE}
+
 # Stop and remove any stray container with the same name that compose can't own
 docker stop "${CONTAINER_NAME}" 2>/dev/null || true
 docker compose -f "${WD}/docker-compose.yml" rm -f 2>/dev/null || true
 
-# shellcheck disable=SC2086
-docker compose -f "${WD}/docker-compose.yml" build ${NO_CACHE}
 docker compose -f "${WD}/docker-compose.yml" up -d --force-recreate
 
 echo "Done — container restarted via docker compose"
