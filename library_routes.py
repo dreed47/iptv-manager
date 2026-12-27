@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -259,6 +260,103 @@ def start_library_refresh_scheduler() -> None:
     logger.info("library nightly refresh scheduler started")
 
 
+_TMDB_SIZE = re.compile(r"^https?://image\.tmdb\.org/t/p/[^/]+/")
+
+
+def _poster(url: str) -> str:
+    """Poster address for the page: TMDB pictures in a small size, other web pictures as they are."""
+    url = (url or "").strip()
+    if _TMDB_SIZE.match(url):
+        return _TMDB_SIZE.sub("https://image.tmdb.org/t/p/w185/", url)
+    return url if url.startswith(("http://", "https://")) else ""
+
+
+def _posters(catalog_path: str, stream_ids) -> dict:
+    ids = [int(stream_id) for stream_id in stream_ids]
+    found = {}
+    if not ids or not os.path.isfile(catalog_path):
+        return found
+    con = sqlite3.connect(catalog_path)
+    try:
+        for start in range(0, len(ids), 500):
+            part = ids[start:start + 500]
+            marks = ",".join("?" * len(part))
+            for stream_id, logo in con.execute(f"SELECT stream_id, logo FROM streams WHERE stream_id IN ({marks})", part):
+                found[int(stream_id)] = _poster(logo)
+    except sqlite3.Error:
+        logger.warning("could not read posters from the catalog")
+    finally:
+        con.close()
+    return found
+
+
+def _cards(catalog_path: str, rows, kind: str, picked=()) -> list[dict]:
+    posters = _posters(catalog_path, [row[0] for row in rows])
+    return [
+        {
+            "id": row[0],
+            "kind": kind,
+            "name": library_picks.clean_title(row[1]),
+            "language": library_picks.language_of(row[1]),
+            "poster": posters.get(int(row[0]), ""),
+            "picked": row[0] in picked,
+        }
+        for row in rows
+    ]
+
+
+def _sort_title(card: dict) -> str:
+    """A to Z the way a shelf is sorted: without a leading article."""
+    return re.sub(r"^(the|a|an)\s+", "", card["name"].casefold())
+
+
+def last_refresh() -> datetime.datetime | None:
+    """When Refresh last ran, or None when it never has."""
+    try:
+        with open(os.path.join(library_dir(), ".refresh"), encoding="utf-8") as stamp:
+            return datetime.datetime.fromisoformat(stamp.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _when(moment: datetime.datetime | None) -> str:
+    """Local time in plain words, such as "today at 5:00 AM"."""
+    if moment is None:
+        return ""
+    local = moment.astimezone()
+    days = (datetime.datetime.now().astimezone().date() - local.date()).days
+    day = {0: "today", 1: "yesterday"}.get(days) or f"{local:%b} {local.day}"
+    return f"{day} at {local.hour % 12 or 12}:{local:%M %p}"
+
+
+def _clock(value: str) -> str:
+    """05:00 as 5:00 AM."""
+    hour, minute = (int(part) for part in value.split(":"))
+    return f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
+
+
+def _load_page(item: Item, kind: str, q: str, lang: str) -> dict:
+    """Everything that reads the big catalog, so the page can do it in a thread."""
+    catalog_path = os.path.join(config.M3U_DIR, f"catalog_{item.id}.db")
+    con = library_picks.connect(picks_path())
+    try:
+        _seed_once(con, catalog_path)
+        picks = {each: library_picks.list_picks(con, item.id, each) for each in ("movie", "series")}
+    finally:
+        con.close()
+    found = {"movie": [], "series": []}
+    if q:
+        for each in found:
+            rows = library_picks.search_catalog(catalog_path, each, q, [], language=lang)
+            found[each] = _cards(catalog_path, rows, each, {row[0] for row in picks[each]})
+    return {
+        "counts": {each: len(rows) for each, rows in picks.items()},
+        "selected": sorted(_cards(catalog_path, picks[kind], kind), key=_sort_title),
+        "found": found,
+        "languages": library_picks.list_languages(catalog_path, kind),
+    }
+
+
 @router.get("/library", response_class=HTMLResponse)
 async def library_page(
     request: Request,
@@ -277,26 +375,19 @@ async def library_page(
     item, providers = _selected_provider(db, provider)
     selected_kind = _kind(kind)
     selected_lang = _clean_lang(lang)
-    selected = []
-    results = []
-    languages = [{"value": "ALL", "label": "Any language", "count": None}]
+    loaded = {
+        "counts": {"movie": 0, "series": 0},
+        "selected": [],
+        "found": {"movie": [], "series": []},
+        "languages": [{"value": "ALL", "label": "Any language", "count": None}],
+    }
+    undo = None
     if item:
-        catalog_path = os.path.join(config.M3U_DIR, f"catalog_{item.id}.db")
-        con = library_picks.connect(picks_path())
-        try:
-            _seed_once(con, catalog_path)
-            selected = library_picks.list_picks(con, item.id, selected_kind)
-            languages = library_picks.list_languages(catalog_path, selected_kind)
-            if q:
-                results = library_picks.search_catalog(
-                    catalog_path,
-                    selected_kind,
-                    q,
-                    [row[0] for row in selected],
-                    language=selected_lang,
-                )
-        finally:
-            con.close()
+        loaded = await asyncio.to_thread(_load_page, item, selected_kind, q, selected_lang)
+        if removed.isdigit():
+            row = _catalog_row(os.path.join(config.M3U_DIR, f"catalog_{item.id}.db"), int(removed))
+            if row and row.get("stream_type") == selected_kind:
+                undo = {"id": int(removed), "name": library_picks.clean_title(row["name"])}
 
     nightly_enabled, nightly_time = _nightly_schedule(db)
     rendered = templates.get_template("library.html").render({
@@ -309,17 +400,18 @@ async def library_page(
         "kind": selected_kind,
         "q": q,
         "lang": selected_lang,
-        "languages": languages,
-        "selected": [{"id": row[0], "name": library_picks.clean_title(row[1]), "language": library_picks.language_of(row[1])} for row in selected],
-        "results": [{"id": row[0], "name": library_picks.clean_title(row[1]), "language": library_picks.language_of(row[1])} for row in results],
+        **loaded,
         "added": added,
         "removed": removed,
+        "undo": undo,
         "refreshed": refreshed,
         "failed": failed,
         "error": error,
         "scheduled": scheduled,
+        "last_refresh": _when(last_refresh()),
         "nightly_enabled": nightly_enabled,
         "nightly_time": nightly_time,
+        "nightly_text": _clock(nightly_time),
     })
     return HTMLResponse(rendered)
 
@@ -354,6 +446,7 @@ async def library_remove(
     provider_id: int = Form(...),
     kind: str = Form(...),
     stream_id: int = Form(...),
+    q: str = Form(""),
     lang: str = Form("ALL"),
     db: Session = Depends(get_db),
 ):
@@ -362,7 +455,7 @@ async def library_remove(
         library_picks.remove_pick(con, provider_id, stream_id)
     finally:
         con.close()
-    return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), removed="1"), status_code=303)
+    return RedirectResponse(_back(provider_id, _kind(kind), q=q, lang=_clean_lang(lang), removed=str(stream_id)), status_code=303)
 
 
 @router.post("/library/schedule")

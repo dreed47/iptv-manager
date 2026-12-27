@@ -293,6 +293,24 @@
     margin: 0;
   }
 
+  @media (max-width: 768px) {
+    .card-header { margin: -14px -14px 14px; padding: 10px 14px; }
+    .btn-add { min-height: 40px; }
+    #test-table, #test-table tbody { display: block; }
+    #test-table thead { display: none; }
+    #test-table tr { display: grid; gap: 8px; padding: 12px 0; }
+    #test-table td { display: block; width: auto; padding: 0; }
+    #test-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 3px; }
+    #test-table td input { border-color: var(--border); min-height: 44px; background: var(--bg); }
+    #test-table .empty-row td { padding: 12px 0; }
+    .col-actions .action-row { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .col-actions .btn { width: 100%; padding: 6px 4px; }
+    .tvg-row, .url-row { flex-wrap: wrap; }
+    .tvg-row select, .tvg-row input[type="text"] { flex: 1 1 100%; min-width: 0; min-height: 44px; }
+    .url-row code { flex: 1 1 100%; }
+    .url-row .btn { flex: 1; }
+  }
+
   .tester-wrap {
     max-width: 1100px;
     margin: 0 auto;
@@ -340,10 +358,8 @@
   </div>
 
   <!-- Health check card -->
-  <div class="card health-card">
-    <div class="card-header">
-      <h2>Health Check Endpoint</h2>
-    </div>
+  <details class="card fold health-card">
+    <summary>Health check <small>for Uptime Kuma, Grafana or Home Assistant</small></summary>
     <div class="health-body">
       <p class="health-desc">
         Use this endpoint with any HTTP monitoring tool — <strong>Uptime Kuma, Grafana, Prometheus, Home Assistant,</strong>
@@ -404,7 +420,7 @@ active.</pre>
         </div>
       </div>
     </div>
-  </div>
+  </details>
 
   <!-- Network Quality Test -->
   <div class="card">
@@ -452,10 +468,10 @@ active.</pre>
     const tr = document.createElement('tr');
     tr.dataset.idx = idx;
     tr.innerHTML = `
-      <td><input type="text"     class="f-username"   value="${esc(row.username)}"   placeholder="username"   /></td>
-      <td><input type="password" class="f-password"   value="${esc(row.password)}"   placeholder="password"   /></td>
-      <td><input type="text"     class="f-server_url" value="${esc(row.server_url)}" placeholder="http://host:port" /></td>
-      <td><input type="text"     class="f-tvg_id"     value="${esc(row.tvg_id)}"     placeholder="12345"      /></td>
+      <td data-label="Username"><input type="text"     class="f-username"   value="${esc(row.username)}"   placeholder="username"   /></td>
+      <td data-label="Password"><input type="password" class="f-password"   value="${esc(row.password)}"   placeholder="password"   /></td>
+      <td data-label="Server URL"><input type="text"     class="f-server_url" value="${esc(row.server_url)}" placeholder="http://host:port" /></td>
+      <td data-label="TVG-ID"><input type="text"     class="f-tvg_id"     value="${esc(row.tvg_id)}"     placeholder="12345"      /></td>
       <td class="col-actions">
         <div class="action-row">
           <div>

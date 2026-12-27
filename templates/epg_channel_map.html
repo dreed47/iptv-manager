@@ -2,15 +2,31 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>EPG Channel Mapping</h1>
-  <p>Override which EPG source ID is used per channel. Explicit mappings win over auto-matching.</p>
+  <h1>Guide matching</h1>
+  <p>Fix a channel that shows the wrong guide, or none.</p>
 </div>
 
 {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
 {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
 
-<div class="card">
-  <div class="card-title">How it works</div>
+<style>
+  .map-save { display: flex; gap: 8px; margin-top: 16px; }
+  @media (max-width: 768px) {
+    #channelTable, #channelTable tbody { display: block; }
+    #channelTable thead { display: none; }
+    #channelTable .channel-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    #channelTable .channel-row td { padding: 0; border: 0; }
+    #channelTable .c-id { grid-column: 1 / -1; font-size: 0.85rem; }
+    #channelTable .c-id::before { content: 'Playlist ID: '; color: var(--text-muted); }
+    #channelTable .c-src { grid-column: 1 / -1; }
+    #channelTable .c-match { grid-column: 3; grid-row: 1; text-align: right; }
+    #channelTable .c-match br, #channelTable .c-match .text-muted { display: none; }
+    .map-save { position: sticky; bottom: calc(62px + env(safe-area-inset-bottom)); background: var(--surface); padding: 10px 0; }
+    .map-save .btn-primary { flex: 1; }
+  }
+</style>
+<details class="card fold">
+  <summary>How it works <small>when to fill in a source ID</small></summary>
   <div class="info-box">
     <p class="text-sm mb-8">Each HDHomeRun channel has a <strong>tvg-id</strong> from your M3U playlist. The EPG builder tries to match this to a <strong>source channel ID</strong> in the EPG XML (e.g. <code>cnn.us</code>, <code>espn.us</code>).</p>
     <p class="text-sm mb-8">If auto-matching fails or picks the wrong show data, enter the correct EPG source ID here. Leave blank to use auto-matching.</p>
@@ -19,7 +35,7 @@
       {% if not match_results %}<span class="text-muted">No build data yet — trigger a refresh to populate.</span>{% endif %}
     </p>
   </div>
-</div>
+</details>
 
 {% if match_results %}
 {% set ns = namespace(matched=0, unmatched=0) %}
@@ -81,9 +97,9 @@
           {% set is_matched = match is not none %}
           <tr class="channel-row" data-matched="{{ 'true' if is_matched else 'false' }}">
             <td class="text-muted">{{ ch.GuideNumber }}</td>
-            <td style="font-weight: 500;">{{ ch.GuideName }}</td>
-            <td><code class="text-sm">{{ tvg_id or '—' }}</code></td>
-            <td>
+            <td class="c-name" style="font-weight: 500;">{{ ch.GuideName }}</td>
+            <td class="c-id"><code class="text-sm">{{ tvg_id or '—' }}</code></td>
+            <td class="c-src">
               {% if tvg_id %}
               <input type="text"
                      name="epg_src_{{ tvg_id }}"
@@ -95,7 +111,7 @@
               <span class="text-muted text-sm">No tvg-id</span>
               {% endif %}
             </td>
-            <td>
+            <td class="c-match">
               {% if not tvg_id %}
                 <span class="badge badge-warning">No tvg-id</span>
               {% elif not match_results %}
@@ -128,8 +144,10 @@
       </table>
     </div>
 
-    <div class="flex gap-8" style="margin-top: 16px;">
-      <button type="submit" class="btn btn-primary">Save Mappings &amp; Rebuild EPG</button>
+    <button type="button" id="showAllRows" class="btn btn-outline" style="margin-top: 12px; width: 100%; display: none;"
+            onclick="showAll = true; filterChannels(document.getElementById('channelSearch').value)"></button>
+    <div class="map-save">
+      <button type="submit" class="btn btn-primary">Save and rebuild guide</button>
       <a href="/hdhomerun" class="btn btn-outline">Cancel</a>
     </div>
   </form>
@@ -137,16 +155,21 @@
 </div>
 
 <script>
+var FIRST = 30, showAll = false;
 function filterChannels(query) {
-  query = query.toLowerCase();
-  var unmatchedOnly = document.getElementById('showUnmatched').checked;
+  query = query.toLowerCase().trim();
+  var unmatchedOnly = document.getElementById('showUnmatched').checked, hits = 0;
   document.querySelectorAll('#channelTable .channel-row').forEach(function(row) {
-    var text = row.textContent.toLowerCase();
-    var textMatch = text.includes(query);
-    var matchedAttr = row.getAttribute('data-matched');
-    var passUnmatched = !unmatchedOnly || matchedAttr === 'false';
-    row.style.display = (textMatch && passUnmatched) ? '' : 'none';
+    var hit = row.textContent.toLowerCase().includes(query) &&
+      (!unmatchedOnly || row.getAttribute('data-matched') === 'false');
+    if (hit) hits++;
+    // Hidden rows still save: their fields stay in the form.
+    row.style.display = hit && (showAll || hits <= FIRST) ? '' : 'none';
   });
+  var more = document.getElementById('showAllRows');
+  more.style.display = !showAll && hits > FIRST ? '' : 'none';
+  more.textContent = 'Show all ' + hits;
 }
+if (document.getElementById('channelTable')) filterChannels('');
 </script>
 {% endblock %}

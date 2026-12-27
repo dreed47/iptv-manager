@@ -6,23 +6,37 @@
   <p>Recent application logs — last 2000 entries, in-memory only (clears on restart)</p>
 </div>
 
+<style>
+  .log-line { margin-bottom: 2px; overflow-wrap: anywhere; }
+  .log-time { color: #94a3b8; }
+  .log-find { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .log-find select { width: auto; }
+  .log-find input { width: 220px; }
+  @media (max-width: 768px) {
+    .log-find, .log-find + div { width: 100%; }
+    .log-find select { flex: 1; min-width: 0; }
+    .log-find input { flex: 1 1 100%; }
+    .log-find + div { flex-wrap: wrap; }
+    .log-line { border-bottom: 1px solid #1e293b; padding: 6px 0; }
+  }
+</style>
 <div class="card" style="margin-bottom: 0;">
   <div class="flex-between mb-12" style="flex-wrap: wrap; gap: 8px;">
-    <div class="flex flex-center gap-8" style="flex-wrap: wrap;">
-      <select id="levelFilter" class="form-select" style="width: auto;" onchange="applyFilters()">
+    <div class="log-find">
+      <select id="levelFilter" class="form-select" onchange="applyFilters()">
         <option value="">All levels</option>
         <option value="ERROR">ERROR</option>
         <option value="WARNING">WARNING</option>
         <option value="INFO">INFO</option>
         <option value="DEBUG">DEBUG</option>
       </select>
-      <select id="timeFilter" class="form-select" style="width: auto;" onchange="applyFilters()">
+      <select id="timeFilter" class="form-select" onchange="applyFilters()">
         <option value="0">All time</option>
         <option value="3600">Last hour</option>
         <option value="1800">Last 30 min</option>
         <option value="600">Last 10 min</option>
       </select>
-      <input type="text" id="searchFilter" class="form-input" style="width: 220px;" placeholder="Search…" oninput="applyFilters()" />
+      <input type="text" id="searchFilter" class="form-input" placeholder="Search…" oninput="applyFilters()" />
     </div>
     <div class="flex flex-center gap-8">
       <span id="countLabel" class="text-sm text-muted"></span>
@@ -84,11 +98,13 @@
     }
 
     var html = logs.map(function(e) {
+      // The message starts with its own copy of the time and level.
+      var msg = (e.msg || '').replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\S*( [+-]\d{4})? +[A-Z]+ +/, '');
       var color = LEVEL_COLORS[e.level] || '#94a3b8';
-      return '<div style="margin-bottom:2px;">'
-        + '<span style="color:#94a3b8;">' + escHtml(formatTs(e.ts)) + '</span>  '
+      return '<div class="log-line">'
+        + '<span class="log-time">' + escHtml(formatTs(e.ts)) + '</span>  '
         + '<span style="color:' + color + ';font-weight:700;min-width:7ch;display:inline-block;">' + escHtml(e.level) + '</span>  '
-        + '<span style="color:#e2e8f0;">' + escHtml(e.msg) + '</span>'
+        + '<span style="color:#e2e8f0;">' + escHtml(msg) + '</span>'
         + '</div>';
     }).join('');
 

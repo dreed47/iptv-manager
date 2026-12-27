@@ -4,6 +4,33 @@
 <style>
   .stat-link { color: inherit; text-decoration: none; }
   .stat-link:hover { text-decoration: underline; opacity: 0.8; }
+  .prov { border-top: 1px solid var(--border); padding: 12px 0; }
+  .prov:last-child { padding-bottom: 0; }
+  .prov-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .prov-btns { display: flex; gap: 8px; margin-left: auto; }
+  .prov dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 14px; margin: 0; }
+  .prov dt { font-size: 0.75rem; color: var(--text-muted); }
+  .prov dd { margin: 0; font-size: 0.9rem; }
+  .prov dd small { display: block; color: var(--text-muted); }
+  .prov-url { margin-top: 8px; font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+  .prov-off { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+  .stream-row {
+    display: grid; grid-template-columns: auto 1fr 1fr 1fr 1fr 1fr auto auto; gap: 8px; padding: 10px 12px; align-items: center;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+  }
+  .stream-row > div { min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 768px) {
+    .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stats > .card:first-child { grid-column: 1 / -1; }
+    .stats .stat-value { font-size: 1.2rem; }
+    .prov-btns { margin-left: 0; width: 100%; }
+    .prov-btns .btn { flex: 1; }
+    .prov dl { grid-template-columns: 1fr 1fr; }
+    .stream-row { grid-template-columns: 1fr 1fr; }
+    .stream-row > .stream-num { display: none; }
+    .stream-row > .stream-name { grid-column: 1 / -1; font-size: 1rem; }
+    .stream-row > .stream-stop { text-align: right; }
+  }
 </style>
 
 <div class="page-header">
@@ -14,7 +41,7 @@
 {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
 {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
 
-<div class="grid-auto mb-16">
+<div class="grid-auto mb-16 stats">
   <div class="card" style="margin-bottom: 0;">
     <div class="stat-label"><a href="/hdhomerun" class="stat-link">HDHomeRun</a></div>
     <div class="stat-value" style="color: {{ 'var(--success)' if hdhr_running else '#64748b' }};">
@@ -86,86 +113,56 @@
   <p class="text-muted text-sm" style="margin-top: 8px; font-style: italic;">Streams may show for 1–2 min after stopping playback while your media player releases its tuner buffer.</p>
 </div>
 
-<!-- Provider Status table -->
+<!-- Providers: enabled ones as cards, disabled ones folded away -->
+{% macro count(ok, number) %}<span class="status-dot {{ 'dot-on' if ok else 'dot-off' }}" style="display:inline-block;"></span> {{ "{:,}".format(number) if ok else 'none' }}{% endmacro %}
+{% macro provider(p) %}
+<div class="prov">
+  <div class="prov-head">
+    <strong>{{ p.name }}</strong>
+    {% if not p.enabled %}<span class="badge badge-danger">Disabled</span>
+    {% elif p.provider_status %}<span class="badge {{ 'badge-success' if p.provider_status|lower == 'active' else 'badge-danger' }}">{{ p.provider_status }}</span>{% endif %}
+    <span class="prov-btns">
+      {% if p.has_m3u %}<a href="/m3u_browser/{{ p.id }}" class="btn btn-outline btn-sm">Browse M3U</a>{% endif %}
+      <a href="/providers/{{ p.id }}" class="btn btn-outline btn-sm">Edit</a>
+    </span>
+  </div>
+  <dl>
+    <div><dt>M3U channels</dt><dd>{{ count(p.has_m3u, p.m3u_count) }}</dd></div>
+    <div><dt>Filtered</dt><dd>{{ count(p.has_filtered, p.filtered_count) }}</dd></div>
+    <div><dt>Guide (EPG)</dt><dd>{{ count(p.has_epg, p.epg_count) }}</dd></div>
+    <div><dt>Last fetch</dt><dd>
+      {% if p.m3u_last_fetched_ts %}<span data-ts="{{ p.m3u_last_fetched_ts }}"><span class="last-fetch-time">…</span></span>{% else %}Never{% endif %}
+    </dd></div>
+    <div><dt>Next refresh</dt><dd>
+      {% if p.m3u_refresh_hours and p.m3u_refresh_hours > 0 %}
+        {% if p.m3u_last_fetched_ts %}<span class="next-refresh-time" data-next-ts="{{ p.m3u_last_fetched_ts + p.m3u_refresh_hours * 3600 }}">…</span>{% else %}Pending{% endif %}
+        <small>every {{ p.m3u_refresh_hours }}h</small>
+      {% else %}—{% endif %}
+    </dd></div>
+    <div><dt>Expires</dt><dd>{{ p.provider_exp_date if p.provider_exp_date else '—' }}</dd></div>
+    <div><dt>Max streams</dt><dd>{{ '∞' if p.max_sessions >= 99 else p.max_sessions }}</dd></div>
+  </dl>
+  <div class="prov-url">{{ p.server_url }}</div>
+</div>
+{% endmacro %}
+{% set on = items | default([], true) | selectattr('enabled') | list %}
+{% set off = items | default([], true) | rejectattr('enabled') | list %}
 <div class="card">
   <div class="flex-between mb-12">
-    <div class="card-title" style="margin-bottom:0;">Provider Status</div>
+    <div class="card-title" style="margin-bottom:0;">Providers</div>
     <a href="/providers/new" class="btn btn-outline btn-sm">+ Add Provider</a>
   </div>
-  {% if items %}
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Provider</th>
-        <th>Server</th>
-        <th style="text-align:center;">M3U</th>
-        <th style="text-align:center;">Filtered</th>
-        <th style="text-align:center;">EPG</th>
-        <th>Last Fetch</th>
-        <th style="text-align:center;">Next Refresh</th>
-        <th>Expires</th>
-        <th style="text-align:center;">Max Streams</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for p in items %}
-      <tr{% if not p.enabled %} style="opacity:0.55;"{% endif %}>
-        <td>
-          <span style="font-weight:600;">{{ p.name }}</span>
-          {% if not p.enabled %}
-          <span class="badge badge-danger" style="font-size:10px; margin-left:4px;">Disabled</span>
-          {% elif p.provider_status %}
-          <span class="badge {{ 'badge-success' if p.provider_status|lower == 'active' else 'badge-danger' }}" style="font-size:10px; margin-left:4px;">{{ p.provider_status }}</span>
-          {% endif %}
-        </td>
-        <td class="text-mono" style="font-size:11px; color:var(--text-muted);">{{ p.server_url }}</td>
-        <td style="text-align:center;">
-          <span class="status-dot {{ 'dot-on' if p.has_m3u else 'dot-off' }}" style="display:inline-block;"></span>
-          {% if p.has_m3u %}<span class="text-sm text-muted" style="margin-left:4px;">{{ "{:,}".format(p.m3u_count) }}</span>{% endif %}
-        </td>
-        <td style="text-align:center;">
-          <span class="status-dot {{ 'dot-on' if p.has_filtered else 'dot-off' }}" style="display:inline-block;"></span>
-          {% if p.has_filtered %}<span class="text-sm text-muted" style="margin-left:4px;">{{ "{:,}".format(p.filtered_count) }}</span>{% endif %}
-        </td>
-        <td style="text-align:center;">
-          <span class="status-dot {{ 'dot-on' if p.has_epg else 'dot-off' }}" style="display:inline-block;"></span>
-          {% if p.has_epg %}<span class="text-sm text-muted" style="margin-left:4px;">{{ "{:,}".format(p.epg_count) }}</span>{% endif %}
-        </td>
-        <td>
-          {% if p.m3u_last_fetched_ts %}
-          <span class="text-sm text-muted" data-ts="{{ p.m3u_last_fetched_ts }}"><span class="last-fetch-time">…</span></span>
-          {% else %}
-          <span class="text-sm text-muted" style="font-style:italic;">Not fetched</span>
-          {% endif %}
-        </td>
-        <td style="text-align:center;">
-          {% if p.m3u_refresh_hours and p.m3u_refresh_hours > 0 %}
-          <div class="text-sm text-muted">every {{ p.m3u_refresh_hours }}h</div>
-          {% if p.m3u_last_fetched_ts %}
-          <span class="text-sm next-refresh-time" data-next-ts="{{ p.m3u_last_fetched_ts + p.m3u_refresh_hours * 3600 }}">…</span>
-          {% else %}
-          <span class="text-sm text-muted" style="font-style:italic;">pending</span>
-          {% endif %}
-          {% else %}
-          <span class="text-muted">—</span>
-          {% endif %}
-        </td>
-        <td class="text-sm text-muted">{{ p.provider_exp_date if p.provider_exp_date else '—' }}</td>
-        <td style="text-align:center;" class="text-sm">{{ '∞' if p.max_sessions >= 99 else p.max_sessions }}</td>
-        <td>
-          <div class="flex gap-8">
-            {% if p.has_m3u %}<a href="/m3u_browser/{{ p.id }}" target="_blank" class="btn btn-outline btn-sm">Browse M3U</a>{% endif %}
-            <a href="/providers/{{ p.id }}" class="btn btn-outline btn-sm">Edit</a>
-          </div>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
+  {% for p in on %}{{ provider(p) }}{% endfor %}
+  {% if not items %}
   <p class="text-muted text-sm" style="font-style: italic;">No providers configured yet.</p>
-  <a href="/providers/new" class="btn btn-primary mt-12">Add Provider</a>
+  {% elif not on %}
+  <p class="text-muted text-sm" style="font-style: italic;">Every provider is disabled.</p>
+  {% endif %}
+  {% if off %}
+  <details class="fold prov-off">
+    <summary>Disabled providers <small>{{ off|length }}</small></summary>
+    {% for p in off %}{{ provider(p) }}{% endfor %}
+  </details>
   {% endif %}
 </div>
 
@@ -256,16 +253,15 @@
           row.style.opacity = '0.4';
           var secs = data.block_seconds || 60;
           btn.textContent = 'Blocked ' + secs + 's';
-          btn.style.fontSize = '10px';
           setTimeout(updateStreams, 1200);
         } else {
           btn.disabled = false;
-          btn.textContent = '✕';
+          btn.textContent = 'Stop';
         }
       })
       .catch(function() {
         btn.disabled = false;
-        btn.textContent = '✕';
+        btn.textContent = 'Stop';
       });
   }
 
@@ -303,21 +299,21 @@
           var rows = streams.map(function(s, idx) {
             var sid = s.session_id || '';
             var killBtn = sid
-              ? '<button onclick="killStream(\'' + sid + '\', this)" class="btn btn-danger" style="padding:3px 8px;font-size:11px;line-height:1.4;" title="Kill stream">✕</button>'
+              ? '<button onclick="killStream(\'' + sid + '\', this)" class="btn btn-danger btn-sm" title="Stop this stream">Stop</button>'
               : '';
             var providerCell = s.provider
               ? '<div><div class="form-label" style="margin-bottom:2px;">Provider</div><span style="font-weight:600;">' + s.provider + '</span></div>'
               : '<div></div>';
-            var streamNum = '<div style="min-width:36px;text-align:center;"><div class="form-label" style="margin-bottom:2px;">Stream</div><span style="font-weight:700;font-size:14px;">' + (idx + 1) + '</span></div>';
-            return '<div data-session="' + sid + '" style="display:grid; grid-template-columns: auto 1fr 1fr 1fr 1fr 1fr auto auto; gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:6px; font-size:13px; align-items:center;">'
+            var streamNum = '<div class="stream-num" style="min-width:36px;text-align:center;"><div class="form-label" style="margin-bottom:2px;">Stream</div><span style="font-weight:700;font-size:14px;">' + (idx + 1) + '</span></div>';
+            return '<div data-session="' + sid + '" class="stream-row">'
               + streamNum
-              + '<div><div class="form-label" style="margin-bottom:2px;">Channel</div><span style="font-weight:600;">' + s.channel + '</span></div>'
+              + '<div class="stream-name"><div class="form-label" style="margin-bottom:2px;">Channel</div><span style="font-weight:600;">' + s.channel + '</span></div>'
               + '<div><div class="form-label" style="margin-bottom:2px;">Client</div><span class="text-mono">' + s.client_ip + '</span></div>'
               + providerCell
               + '<div><div class="form-label" style="margin-bottom:2px;">Duration</div>' + s.duration + '</div>'
               + '<div><div class="form-label" style="margin-bottom:2px;">Sent</div>' + s.mb_sent + ' MB</div>'
               + '<div>' + vpnBadge + '</div>'
-              + '<div>' + killBtn + '</div>'
+              + '<div class="stream-stop">' + killBtn + '</div>'
               + '</div>';
           });
           body.innerHTML = '<div class="flex flex-col gap-8">' + rows.join('') + '</div>';

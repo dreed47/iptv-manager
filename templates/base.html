@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#0f172a" />
@@ -21,9 +21,15 @@
       try {
         standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator && window.navigator.standalone);
       } catch (e) {}
-      if (standalone && window.location.pathname === '/') {
-        window.location.replace('/library');
-      }
+      // Opened from the home screen: start on Movies and series, once per launch,
+      // so the Home tab still works afterwards.
+      try {
+        if (standalone && window.location.pathname === '/' && !sessionStorage.getItem('launched')) {
+          sessionStorage.setItem('launched', '1');
+          window.location.replace('/library');
+        }
+        sessionStorage.setItem('launched', '1');
+      } catch (e) {}
     })();
   </script>
   <style>
@@ -473,17 +479,14 @@
     .sidebar.collapsed .dark-toggle-text { display: none; }
     .sidebar.collapsed .dark-toggle { justify-content: center; }
 
-    /* ── Responsive ──────────────────────────────── */
-    @media (max-width: 768px) {
-      body { flex-direction: column; }
-      .sidebar { width: 100% !important; min-height: auto; }
-      .sidebar-toggle { display: none; }
-      .main-content { padding: 16px; }
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
-    }
   </style>
+  {% include "_phone.html" %}
 </head>
 <body>
+  <header class="phone-top">
+    <span>🎬 IPTV Manager</span>
+    <button type="button" onclick="toggleDarkMode()" aria-label="Switch dark mode">🌗</button>
+  </header>
   <nav class="sidebar" id="sidebar">
     <div class="sidebar-brand">
       <h2>🎬 <span class="brand-text">IPTV Manager</span></h2>
@@ -702,10 +705,7 @@
         toggle.innerHTML = '▶';
       }
     }
-
-    if (window.innerWidth <= 768) {
-      document.getElementById('sidebar').classList.add('collapsed');
-    }
   </script>
+  {% include "_phone_tabs.html" %}
 </body>
 </html>

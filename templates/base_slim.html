@@ -252,6 +252,7 @@
 
     {% block extra_styles %}{% endblock %}
   </style>
+  {% include "_phone.html" %}
 </head>
 <body>
   <nav class="slim-topbar">
@@ -334,5 +335,6 @@
     });
   </script>
   {% block extra_scripts %}{% endblock %}
+  {% include "_phone_tabs.html" %}
 </body>
 </html>

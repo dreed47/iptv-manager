@@ -211,20 +211,41 @@
     border: 1px solid var(--border);
     border-left: 3px solid var(--primary);
   }
-  html.dark .hint { background: #1c1a09; border-color: #713f12; color: #fcd34d; border-left-color: var(--warning); }
+  .hint li { margin: 4px 0 4px 18px; }
+  .btn-more { display: none; }
+  .show-all { grid-column: 1/-1; }
+
+  /* Phone: one line per channel. Play is always there, the rest opens with "⋯". */
+  @media (max-width: 768px) {
+    .controls { gap: 8px; margin-bottom: 12px; }
+    .controls input[type="search"] { flex: 1 1 100%; min-height: 44px; }
+    .controls select { flex: 1; min-width: 0; min-height: 44px; }
+    .grid { grid-template-columns: 1fr; gap: 6px; }
+    .ch-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 8px 8px 8px 12px; }
+    .ch-card:hover { transform: none; }
+    .card-top { align-items: center; }
+    .ch-num { font-size: 0.8rem; padding: 2px 8px; align-self: center; }
+    .ch-name { font-size: 0.95rem; }
+    .ch-group { grid-column: 1; font-size: 0.75rem; }
+    .card-actions { margin: 0; gap: 6px; grid-column: 2; grid-row: 1; }
+    .ch-card.open .card-actions { grid-column: 1 / -1; grid-row: auto; }
+    .btn-ch { min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 0.9rem; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-more { background: var(--bg); color: var(--text); border: 1px solid var(--border); flex: 0 0 44px; padding: 0; }
+    .ch-card:not(.open) .extra { display: none; }
+  }
 {% endblock %}
 
 {% block content %}
 <div class="container">
-  <div class="hint">
-    <strong>🌐 Browser</strong> — plays inline via mpegts.js (Chrome &amp;
-    Firefox). Safari MSE for raw TS is limited — use VLC or IINA on
-    Safari.&nbsp; <strong>🟠 VLC</strong> — downloads a
-    <code>.m3u</code> file; macOS opens it in VLC (set VLC as default for
-    .m3u in Finder).&nbsp; <strong>⚫ IINA</strong> — opens instantly in
-    IINA if installed.&nbsp; <strong>⎘</strong> — copies the raw stream URL
-    to clipboard.
-  </div>
+  <details class="hint fold">
+    <summary>Ways to watch <small>browser, VLC or IINA</small></summary>
+    <ul>
+      <li><strong>Play</strong> plays here in the browser. Works in Chrome and Firefox. In Safari, use VLC or IINA.</li>
+      <li><strong>VLC</strong> downloads a small <code>.m3u</code> file that opens in VLC.</li>
+      <li><strong>IINA</strong> opens the channel in IINA on a Mac.</li>
+      <li><strong>Copy</strong> copies the stream address.</li>
+    </ul>
+  </details>
 
   <div class="controls">
     <input type="search" id="search" placeholder="Search channels…" oninput="render()" />
@@ -246,6 +267,8 @@
 {% block extra_scripts %}
 <script>
   let allChannels = [];
+  const FIRST = 40;       // a phone does not need 150 cards at once
+  let showAll = false;
 
   async function loadChannels() {
     try {
@@ -301,7 +324,8 @@
       return;
     }
 
-    grid.innerHTML = filtered.map(ch => {
+    const shown = showAll ? filtered : filtered.slice(0, FIRST);
+    grid.innerHTML = shown.map(ch => {
       const num = escapeHtml(ch.GuideNumber || "");
       const name = escapeHtml(ch.GuideName || `Channel ${num}`);
       const group = escapeHtml(ch.NetworkName || "");
@@ -322,13 +346,15 @@
           </div>
           ${showGroup ? `<span class="ch-group">${group}</span>` : ""}
           <div class="card-actions">
-            <a class="btn-ch btn-browser" href="${browserHref}">🌐</a>
-            <a class="btn-ch btn-vlc" href="${vlcHref}">🟠 VLC</a>
-            <a class="btn-ch btn-iina" href="${iinaHref}">⚫ IINA</a>
-            <button class="btn-ch btn-copy-ch" title="Copy stream URL" onclick="copyUrl(event, ${JSON.stringify(streamUrl)})">⎘</button>
+            <a class="btn-ch btn-browser" href="${browserHref}">▶ Play</a>
+            <a class="btn-ch btn-vlc extra" href="${vlcHref}">VLC</a>
+            <a class="btn-ch btn-iina extra" href="${iinaHref}">IINA</a>
+            <button class="btn-ch btn-copy-ch extra" title="Copy stream address" aria-label="Copy stream address" data-url="${escapeHtml(streamUrl)}" onclick="copyUrl(event, this.dataset.url)">⎘</button>
+            <button class="btn-ch btn-more" aria-label="More ways to watch" onclick="this.closest('.ch-card').classList.toggle('open')">⋯</button>
           </div>
         </div>`;
-    }).join("");
+    }).join("") + (shown.length < filtered.length
+      ? `<button class="btn btn-outline show-all" onclick="showAll = true; render()">Show all ${filtered.length}</button>` : "");
   }
 
   function escapeHtml(s) {

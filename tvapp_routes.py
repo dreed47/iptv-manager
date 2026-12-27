@@ -10,9 +10,7 @@ provider connection from someone watching live. No reply includes provider addre
 """
 import asyncio
 import logging
-import os
 import re
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -151,11 +149,8 @@ def picked(provider_id: int, kind: str) -> list[dict]:
 
 def refreshed() -> int | None:
     """When Refresh last ran, in seconds since 1970, so the TV app can look for new episodes too."""
-    try:
-        with open(os.path.join(library_routes.library_dir(), ".refresh"), encoding="utf-8") as stamp:
-            return int(datetime.fromisoformat(stamp.read().strip()).timestamp())
-    except (OSError, ValueError):
-        return None
+    moment = library_routes.last_refresh()
+    return int(moment.timestamp()) if moment else None
 
 
 def _picked(provider: Item, number: str, kind: str) -> dict:

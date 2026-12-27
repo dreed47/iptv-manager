@@ -22,8 +22,17 @@
   <a href="/providers/new" class="btn btn-primary">Add Provider</a>
 </div>
 {% else %}
-{% for item in items %}
-<div class="card" style="{{ 'opacity: 0.55;' if not item.enabled else '' }}">
+<style>
+  .pcard span { overflow-wrap: anywhere; }
+  .pcopy { background: none; border: 0; cursor: pointer; padding: 6px 10px; color: var(--text-muted); vertical-align: middle; }
+  @media (max-width: 768px) {
+    .pbtns { width: 100%; }
+    .pbtns .btn-sm { padding: 6px 12px; }
+    .pcopy { padding: 13px 14px; margin: -10px 0; }
+  }
+</style>
+{% macro provider(item) %}
+<div class="card pcard">
   <div class="flex flex-center" style="justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
     <div>
       <div class="card-title" style="margin-bottom: 4px;">
@@ -32,21 +41,21 @@
       </div>
       <code style="font-size: 12px; color: var(--text-muted);">user: {{ item.proxy_username }}</code>
     </div>
-    <div class="flex gap-12 flex-wrap flex-center">
+    <div class="flex gap-12 flex-wrap flex-center pbtns">
       {% if item.provider_status %}
       <span class="badge {{ 'badge-success' if item.provider_status|lower == 'active' else 'badge-danger' }}">{{ item.provider_status }}</span>
       {% endif %}
       {% if item.provider_exp_date %}
       <span class="text-sm text-muted">Expires {{ item.provider_exp_date }}</span>
       {% endif %}
-      {% if item.has_m3u and item.enabled %}<a href="/m3u_browser/{{ item.id }}" target="_blank" class="btn btn-outline btn-sm">Browse M3U</a>{% endif %}
+      {% if item.has_m3u and item.enabled %}<a href="/m3u_browser/{{ item.id }}" class="btn btn-outline btn-sm">Browse M3U</a>{% endif %}
       <a href="/providers/{{ item.id }}" class="btn btn-outline btn-sm">Edit</a>
       <form method="POST" action="/providers/{{ item.id }}/toggle_enabled" style="display:inline;">
         <button type="submit" class="btn btn-outline btn-sm">{{ 'Enable' if not item.enabled else 'Disable' }}</button>
       </form>
       {% if items|length > 1 %}
-      <form method="POST" action="/providers/{{ item.id }}/delete" style="display:inline;"
-            onsubmit="return confirm('Delete provider {{ item.name }}? This cannot be undone.')">
+      <form method="POST" action="/providers/{{ item.id }}/delete" style="display:inline;" data-name="{{ item.name }}"
+            onsubmit="return confirm('Delete provider ' + this.dataset.name + '? This cannot be undone.')">
         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
       </form>
       {% else %}
@@ -57,12 +66,12 @@
 
   <div class="flex flex-wrap gap-16" style="margin-bottom: 12px;">
     <span class="text-sm" style="color: var(--text-muted);">
-      <strong>Server:</strong> {{ item.server_url }}
+      <strong>Provider address:</strong> {{ item.server_url }}
     </span>
     <span class="text-sm" style="color: var(--text-muted);">
-      <strong>Server:</strong> <span id="proxy-url-{{ item.id }}">{{ base_url }}</span>
-      <button type="button" onclick="copyProxyUrl('{{ base_url }}', 'proxy-copy-{{ item.id }}')" title="Copy server URL" style="background:none;border:none;cursor:pointer;padding:0 4px;color:var(--text-muted);vertical-align:middle;">
-        <svg id="proxy-copy-{{ item.id }}" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+      <strong>Address for Xtream apps:</strong> <span id="proxy-url-{{ item.id }}">{{ base_url }}</span>
+      <button type="button" onclick="copyProxyUrl('{{ base_url }}', 'proxy-copy-{{ item.id }}')" title="Copy server URL" class="pcopy" aria-label="Copy the address for Xtream apps">
+        <svg id="proxy-copy-{{ item.id }}" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
       </button>
     </span>
   </div>
@@ -86,7 +95,15 @@
     </span>
   </div>
 </div>
-{% endfor %}
+{% endmacro %}
+{% for item in items if item.enabled %}{{ provider(item) }}{% endfor %}
+{% set off = items | rejectattr('enabled') | list %}
+{% if off %}
+<details class="fold" style="margin-top:20px;">
+  <summary>Disabled providers <small>{{ off|length }}</small></summary>
+  {% for item in off %}{{ provider(item) }}{% endfor %}
+</details>
+{% endif %}
 {% endif %}
 
 <script>

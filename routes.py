@@ -11,7 +11,7 @@ import config
 import logging
 import os
 import re
-from hdhomerun_routes import hdhomerun_emulator, get_active_streams, kill_stream, KILL_BLOCK_SECONDS
+from hdhomerun_routes import hdhomerun_emulator, get_active_streams, kill_stream, load_channel_lineup, KILL_BLOCK_SECONDS
 import urllib.parse
 import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
@@ -819,6 +819,17 @@ async def m3u_browser_data(
     }
 
 
+def _lineup_logos() -> dict:
+    """Channel number to logo for every channel the tuner really serves."""
+    with SessionLocal() as db:
+        try:
+            channels = load_channel_lineup(db)
+        except Exception as exc:
+            logger.warning(f"No channel lineup for the HDHomeRun page: {exc}")
+            return {}
+    return {str(channel.get("GuideNumber") or ""): {"image": channel.get("ImageURL") or ""} for channel in channels}
+
+
 @router.get("/hdhomerun", response_class=HTMLResponse)
 async def hdhomerun_page(request: Request, error: str = None, success: str = None):
     base_url = get_base_url(request)
@@ -845,9 +856,9 @@ async def hdhomerun_page(request: Request, error: str = None, success: str = Non
         from m3u_service import HDHR_PLAYLIST_FILENAME
         hdhr_has_filtered = os.path.exists(os.path.join(config.M3U_DIR, HDHR_PLAYLIST_FILENAME))
 
-        return items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours
+        return items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, _lineup_logos()
 
-    items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours = await asyncio.to_thread(_load)
+    items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, lineup = await asyncio.to_thread(_load)
 
     ssdp_disabled_by_env = hdhomerun_emulator.is_env_disabled()
     start = time.perf_counter()
@@ -860,6 +871,7 @@ async def hdhomerun_page(request: Request, error: str = None, success: str = Non
         "hdhr_stream_provider_id": hdhr_stream_provider_id,
         "hdhr_includes": hdhr_includes,
         "hdhr_has_filtered": hdhr_has_filtered,
+        "lineup": lineup,
         "friendly_name": config.HDHR_FRIENDLY_NAME,
         "active_page": "hdhomerun",
         "hdhr_running": hdhomerun_emulator.is_running(),
@@ -944,7 +956,6 @@ async def handle_hdhomerun_form(
 async def epg_channel_map_page(request: Request, error: str = None, success: str = None):
     """Channel → EPG source ID mapping override page."""
     import json as _json
-    from hdhomerun_routes import load_channel_lineup
 
     def _load():
         with SessionLocal() as db:

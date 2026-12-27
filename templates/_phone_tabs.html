@@ -1,0 +1,14 @@
+{# Bottom tabs, phones only (hidden on wide screens by _phone.html). #}
+{% set tab = active_page|default('') %}
+<nav class="phone-tabs" aria-label="Pages">
+  {% for key, href, icon, label in [
+    ('dashboard', '/', '🏠', 'Home'),
+    ('library', '/library', '🎬', 'Movies'),
+    ('hdhomerun', '/hdhomerun', '📺', 'Channels'),
+    ('logos', '/logos', '🖼️', 'Logos'),
+    ('providers', '/providers', '📡', 'Providers'),
+    ('tools', '/tools', '🛠️', 'Tools'),
+  ] %}
+  <a href="{{ href }}"{% if tab == key %} class="active" aria-current="page"{% endif %}><b>{{ icon }}</b>{{ label }}</a>
+  {% endfor %}
+</nav>

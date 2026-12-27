@@ -1,0 +1,100 @@
+{# Shared phone layout. Included in the <head> of base.html and base_slim.html,
+   after their own styles, so both page types get the same tabs and touch sizes. #}
+<style>
+  [hidden] { display: none !important; }
+  .phone-top, .phone-tabs { display: none; }
+
+  /* A card that opens and closes: <details class="card fold"><summary>Title <small>state</small></summary> */
+  .fold > summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+    font-weight: 600; font-size: 0.95rem; margin: -6px 0; padding: 6px 0;
+  }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::before { content: '▸'; color: var(--text-muted); width: 0.8em; }
+  .fold[open] > summary::before { content: '▾'; }
+  .fold > summary small { color: var(--text-muted); font-weight: 400; font-size: 0.82rem; }
+  .fold[open] > summary { margin-bottom: 12px; }
+
+  @media (max-width: 768px) {
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      display: block;
+      padding-bottom: calc(62px + env(safe-area-inset-bottom));
+    }
+    .sidebar { display: none !important; }
+    .main-content { padding: 14px 12px 24px; overflow: visible; }
+    .slim-content { padding: 14px 12px 24px; }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+
+    .phone-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0f172a;
+      color: #f1f5f9;
+      padding: 0 6px 0 14px;
+      padding-top: env(safe-area-inset-top);
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .phone-top span { flex: 1; min-width: 0; }
+    .phone-top button {
+      background: none;
+      border: 0;
+      color: inherit;
+      font-size: 1.1rem;
+      width: 44px;
+      height: 44px;
+      cursor: pointer;
+    }
+    .phone-tabs {
+      display: flex;
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 900;
+      background: #0f172a;
+      border-top: 1px solid #1e293b;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .phone-tabs a {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 58px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      color: #94a3b8;
+      text-decoration: none;
+      font-size: 0.68rem;
+      font-weight: 600;
+      border-top: 3px solid transparent;
+    }
+    .phone-tabs a b { font-size: 1.15rem; line-height: 1; font-weight: 400; }
+    .phone-tabs a.active { color: #fff; border-top-color: #3b82f6; background: rgba(59,130,246,0.18); }
+
+    /* Page headers: title first, buttons below when they do not fit. */
+    .page-header { margin-bottom: 14px; padding-bottom: 12px; }
+    .page-header .flex-between { flex-wrap: wrap; gap: 10px; }
+    .page-header h1 { font-size: 1.3rem; }
+    .card { padding: 14px; margin-bottom: 12px; min-width: 0; }
+
+    /* Fingers need bigger targets, and iPhones zoom in on fields under 16px. */
+    .btn { min-height: 44px; font-size: 0.95rem; justify-content: center; }
+    .btn-sm { min-height: 40px; font-size: 0.85rem; padding: 6px 14px; }
+    input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]),
+    select, textarea { font-size: 16px !important; max-width: 100%; }
+    .form-input, .form-select { width: 100%; min-height: 44px; }
+    input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
+    input[type=file] { width: 100%; min-height: 40px; }
+
+    /* Wide tables scroll inside their card instead of running off the page. */
+    .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .mono-box, code { overflow-wrap: anywhere; }
+    pre { max-width: 100%; overflow-x: auto; }
+    .card-title.collapsible { min-height: 44px; margin: -9px 0; }
+    .card-title.collapsible.open { margin-bottom: 6px; }
+    summary { min-height: 44px; }
+  }
+</style>

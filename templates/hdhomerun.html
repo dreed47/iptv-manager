@@ -1,21 +1,162 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+  .ch-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ch-tools input { flex: 1 1 200px; min-width: 0; }
+  .ch-row {
+    display: grid; grid-template-columns: 52px 76px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    padding: 7px 0; border-top: 1px solid var(--border);
+  }
+  .ch-row[hidden] { display: none; }
+  .ch-row img, .ch-row .noimg { width: 52px; height: 36px; object-fit: contain; background: #1e293b; border-radius: 4px; }
+  .ch-row .num { text-align: center; font-weight: 700; padding: 6px 4px; }
+  .ch-row .num.bad { border-color: var(--danger); outline: 1px solid var(--danger); }
+  .ch-row .name { font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+  .ch-row .name small { display: block; font-weight: 400; color: var(--text-muted); font-size: 0.78rem; }
+  .ch-row .name small.warn { color: var(--danger); }
+  .ch-row.new { background: rgba(59,130,246,0.10); }
+  .ch-found { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .ch-found .hit { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); }
+  .ch-found .hit span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+  .ch-found .hit small { display: block; color: var(--text-muted); }
+  .ch-note { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 10px; }
+  .ch-save {
+    position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-top: 12px;
+    background: #0f172a; color: #f1f5f9; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .ch-save[hidden] { display: none; }
+  .ch-save span { flex: 1; min-width: 0; font-size: 0.9rem; }
+  .ch-save .btn-outline { background: transparent; color: #f1f5f9; border-color: #475569; }
+  @media (max-width: 768px) {
+    .ch-row { grid-template-columns: 44px 62px minmax(0, 1fr) auto; gap: 8px; }
+    .ch-row img, .ch-row .noimg { width: 44px; height: 32px; }
+    .ch-save { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  }
+</style>
+
 <div class="page-header">
-  <h1>HDHomeRun Emulator</h1>
-  <p>Plex/Jellyfin/Emby integration — exposes your filtered channel list as a network tuner</p>
+  <h1>HDHomeRun channels</h1>
+  <p>The live TV channels that Plex, Jellyfin and Emby see</p>
 </div>
 
 {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
 {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
 
-<!-- Discovery -->
+{% if item %}
 <div class="card">
-  <div class="card-title collapsible" id="discoveryTitle" onclick="toggleDiscovery()">
-    HDHomeRun Discovery Service
-    <span class="chevron" id="discoveryChevron">▶</span>
+  <form method="POST" action="/hdhomerun" id="chForm">
+    <input type="hidden" name="save_filters" value="save_filters">
+    <div class="card-title" style="margin-bottom:10px;"><span id="chCount">Channels</span></div>
+    <div class="ch-tools">
+      <input type="search" id="chFilter" class="form-input" placeholder="Find by name or number" aria-label="Find by name or number">
+      <button type="button" class="btn btn-primary" id="chAddOpen">Add a channel</button>
+      {% if hdhr_has_filtered %}<a href="/channels" class="btn btn-outline">Channel guide</a>{% endif %}
+    </div>
+
+    <div class="ch-found" id="chAdd" hidden>
+      <div class="ch-tools" style="margin-bottom:6px;">
+        <input type="search" id="chSearch" class="form-input" placeholder="Search {{ item.name }}, such as ESPN" aria-label="Search the provider">
+      </div>
+      <div id="chHits"><p class="ch-note" style="margin:0;">Type at least 2 letters.</p></div>
+    </div>
+
+    <p class="ch-note">To move a channel, change its number. Nothing changes in Plex or Jellyfin until you save.</p>
+    <div id="chRows"></div>
+    <button type="button" class="btn btn-outline" id="chAll" style="width:100%;margin-top:8px;" hidden></button>
+    <p class="ch-note" id="chNone" hidden>No channel matches.</p>
+
+    <details class="fold" style="margin-top:16px;" id="chText">
+      <summary>Edit as text <small>one channel per line, number|name</small></summary>
+      <textarea name="new_includes" id="chIncludes" class="form-textarea" rows="14"
+        placeholder="100|ESPN&#10;200|HBO" maxlength="40000">{{ hdhr_includes | replace(',', '\n') if hdhr_includes else '' }}</textarea>
+      <div class="form-help">Xtream apps, such as TiviMate, use the separate filters on the provider page.</div>
+      <noscript><button type="submit" class="btn btn-primary">Save</button></noscript>
+    </details>
+
+    <div class="ch-save" id="chSave" hidden>
+      <span id="chSaveText"></span>
+      <button type="button" class="btn btn-sm btn-outline" id="chReset">Discard</button>
+      <button type="submit" class="btn btn-sm btn-primary" id="chSubmit">Save</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{% if items and items|length > 1 %}
+<details class="card fold">
+  <summary>Channel source</summary>
+  <form method="POST" action="/hdhomerun/select_provider">
+    <div class="form-group">
+      <label class="form-label">Channel Source</label>
+      <select name="provider_id" class="form-select" style="max-width: 300px;">
+        <option value="" {% if not hdhr_provider_id %}selected{% endif %}>Merge All Providers</option>
+        {% for p in items %}
+        <option value="{{ p.id }}" {% if hdhr_provider_id and hdhr_provider_id|int == p.id %}selected{% endif %}>
+          {{ p.name }}
+        </option>
+        {% endfor %}
+      </select>
+      <div class="form-help">Which provider's channels to expose to Plex/Jellyfin/Emby. "Merge All" combines channels from every provider.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Streaming Provider</label>
+      <select name="stream_provider_id" class="form-select" style="max-width: 300px;">
+        {% for p in items %}
+        <option value="{{ p.id }}" {% if hdhr_stream_provider_id and hdhr_stream_provider_id|int == p.id %}selected{% elif not hdhr_stream_provider_id and loop.first %}selected{% endif %}>
+          {{ p.name }} (max {{ p.max_sessions or 1 }} stream{{ 's' if (p.max_sessions or 1)|int != 1 else '' }})
+        </option>
+        {% endfor %}
+      </select>
+      <div class="form-help">All HDHomeRun streams count against this provider's concurrent stream limit. Pick the provider your IPTV subscription belongs to.</div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+</details>
+{% endif %}
+
+{% if item %}
+<details class="card fold">
+  <summary>Program guide <small>address, refresh, time offset</small></summary>
+  <p class="text-muted text-sm mb-12">Use this URL in Plex/Jellyfin/Emby DVR settings instead of a zip code.</p>
+  <div class="flex-center gap-8 mb-12">
+    <div class="mono-box" style="flex: 1;">{{ item.epg_url }}</div>
+    <button onclick="copyToClipboard('{{ item.epg_url }}', this)" class="btn btn-success btn-sm">Copy</button>
+    <form method="POST" action="/epg/refresh" style="display:inline; margin:0;">
+      <button type="submit" class="btn btn-warning btn-sm">Refresh</button>
+    </form>
   </div>
-  <div id="discoveryBody" style="display: none;">
+
+  <hr class="divider">
+
+  <form method="POST" action="/hdhomerun">
+    <div class="form-group" style="max-width: 260px;">
+      <label class="form-label">Time Offset (hours)</label>
+      <input type="number" name="epg_time_offset_hours" class="form-input"
+             value="{{ epg_time_offset_hours }}" min="-23" max="23" step="1"
+             style="width: 100px;">
+      <div class="form-help">Shift all programme times. 0 = correct (UTC normalization handles timezone-tagged data automatically). Only change if shows display at the wrong time.</div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save Offset</button>
+  </form>
+
+  <hr class="divider">
+
+  <div class="flex-center gap-8" style="margin-top: 8px;">
+    <a href="/epg/channel-map" class="btn btn-outline btn-sm">Channel → EPG Mapping</a>
+    <span class="text-muted text-sm">Override which EPG source ID is used for each channel</span>
+  </div>
+</details>
+{% else %}
+<div class="card" style="text-align: center; padding: 36px;">
+  <p class="text-muted mb-12">No IPTV provider configured yet.</p>
+  <a href="/settings" class="btn btn-primary">Configure provider</a>
+</div>
+{% endif %}
+
+<details class="card fold">
+  <summary>Connect Plex or Jellyfin <small>discovery is {{ 'on' if hdhr_running else 'off' }}</small></summary>
     {% if can_enable_ssdp %}
     <div class="flex flex-center gap-12 mb-12">
       {% if not hdhr_running %}
@@ -56,143 +197,181 @@
     </div>
 
     <p class="text-sm text-muted mt-12">When enabled, Plex/Jellyfin/Emby will automatically discover this device as an HDHomeRun tuner on your local network.</p>
-  </div>
-</div>
-
-{% if items and items|length > 1 %}
-<!-- Provider Selection (only shown when multiple providers exist) -->
-<div class="card">
-  <div class="card-title">Provider Settings</div>
-  <form method="POST" action="/hdhomerun/select_provider">
-    <div class="form-group">
-      <label class="form-label">Channel Source</label>
-      <select name="provider_id" class="form-select" style="max-width: 300px;">
-        <option value="" {% if not hdhr_provider_id %}selected{% endif %}>Merge All Providers</option>
-        {% for p in items %}
-        <option value="{{ p.id }}" {% if hdhr_provider_id and hdhr_provider_id|int == p.id %}selected{% endif %}>
-          {{ p.name }}
-        </option>
-        {% endfor %}
-      </select>
-      <div class="form-help">Which provider's channels to expose to Plex/Jellyfin/Emby. "Merge All" combines channels from every provider.</div>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Streaming Provider</label>
-      <select name="stream_provider_id" class="form-select" style="max-width: 300px;">
-        {% for p in items %}
-        <option value="{{ p.id }}" {% if hdhr_stream_provider_id and hdhr_stream_provider_id|int == p.id %}selected{% elif not hdhr_stream_provider_id and loop.first %}selected{% endif %}>
-          {{ p.name }} (max {{ p.max_sessions or 1 }} stream{{ 's' if (p.max_sessions or 1)|int != 1 else '' }})
-        </option>
-        {% endfor %}
-      </select>
-      <div class="form-help">All HDHomeRun streams count against this provider's concurrent stream limit. Pick the provider your IPTV subscription belongs to.</div>
-    </div>
-    <button type="submit" class="btn btn-primary btn-sm">Save</button>
-  </form>
-</div>
-{% endif %}
-
-{% if item %}
-<!-- Channel Configuration -->
-<div class="card">
-  <form method="POST" action="/hdhomerun">
-    <div class="card-title">Channel Filters
-      {% if items and items|length > 1 %}
-      <span class="text-muted" style="font-size:12px; font-weight:400;">(global — applies to selected channel source)</span>
-      {% endif %}
-    </div>
-
-    <div class="info-box mb-12">
-      <p class="text-sm">These filters control which channels are exposed to <strong>Plex, Jellyfin, and Emby</strong> via the HDHomeRun tuner. This list is global — it applies regardless of which provider is selected as the channel source. Only channels listed here will appear in your DVR guide and be available for recording. Xtream apps (TiviMate etc.) use separate filters on the provider page.</p>
-    </div>
-
-    <div class="form-group">
-      <label class="form-label">
-        Channel List
-        <span style="text-transform: none; font-weight: 400; letter-spacing: 0;">(Plex/Jellyfin/Emby only)</span>
-      </label>
-      <textarea name="new_includes" class="form-textarea"
-        placeholder="One per line&#10;100|ESPN&#10;200|HBO&#10;300|Sports"
-        maxlength="10000">{{ hdhr_includes | replace(',', '\n') if hdhr_includes else '' }}</textarea>
-      <div class="form-help">Format: number|channel name (e.g. 100|ESPN). Only channels listed here are sent to Plex/Jellyfin/Emby. Saving automatically regenerates your filtered playlist.</div>
-    </div>
-
-    <hr class="divider">
-    <div class="flex flex-wrap gap-8">
-      <button type="submit" name="save_filters" value="save_filters" class="btn btn-primary">Save &amp; Apply Filters</button>
-
-      {% if hdhr_has_filtered %}
-      <a href="/channels" target="_blank" class="btn btn-outline">Channel Guide</a>
-      {% endif %}
-    </div>
-  </form>
-</div>
-
-<!-- EPG -->
-<div class="card">
-  <div class="card-title">EPG (Electronic Program Guide)</div>
-  <p class="text-muted text-sm mb-12">Use this URL in Plex/Jellyfin/Emby DVR settings instead of a zip code.</p>
-  <div class="flex-center gap-8 mb-12">
-    <div class="mono-box" style="flex: 1;">{{ item.epg_url }}</div>
-    <button onclick="copyToClipboard('{{ item.epg_url }}', this)" class="btn btn-success btn-sm">Copy</button>
-    <form method="POST" action="/epg/refresh" style="display:inline; margin:0;">
-      <button type="submit" class="btn btn-warning btn-sm">Refresh</button>
-    </form>
-  </div>
-
   <hr class="divider">
-
-  <form method="POST" action="/hdhomerun">
-    <div class="form-group" style="max-width: 260px;">
-      <label class="form-label">Time Offset (hours)</label>
-      <input type="number" name="epg_time_offset_hours" class="form-input"
-             value="{{ epg_time_offset_hours }}" min="-23" max="23" step="1"
-             style="width: 100px;">
-      <div class="form-help">Shift all programme times. 0 = correct (UTC normalization handles timezone-tagged data automatically). Only change if shows display at the wrong time.</div>
-    </div>
-    <button type="submit" class="btn btn-primary btn-sm">Save Offset</button>
-  </form>
-
-  <hr class="divider">
-
-  <div class="flex-center gap-8" style="margin-top: 8px;">
-    <a href="/epg/channel-map" class="btn btn-outline btn-sm">Channel → EPG Mapping</a>
-    <span class="text-muted text-sm">Override which EPG source ID is used for each channel</span>
-  </div>
-</div>
-
-{% else %}
-<div class="card" style="text-align: center; padding: 36px;">
-  <p class="text-muted mb-12">No IPTV provider configured yet.</p>
-  <a href="/settings" class="btn btn-primary">Configure Provider</a>
-</div>
-{% endif %}
-
-<!-- API Endpoints -->
-<div class="card">
-  <div class="card-title">HDHomeRun API Endpoints</div>
+  <p class="text-sm mb-8" style="font-weight:600;">Technical addresses</p>
   <div class="grid-auto">
     <a href="/discover.json" target="_blank" class="mono-box" style="text-decoration: none; color: var(--primary); display: block;">discover.json</a>
     <a href="/lineup_status.json" target="_blank" class="mono-box" style="text-decoration: none; color: var(--primary); display: block;">lineup_status.json</a>
     <a href="/lineup.json" target="_blank" class="mono-box" style="text-decoration: none; color: var(--primary); display: block;">lineup.json</a>
   </div>
-</div>
+</details>
 
+{% if item %}
+<script type="application/json" id="chLineup">{{ lineup | tojson }}</script>
 <script>
-  function toggleDiscovery() {
-    var body = document.getElementById('discoveryBody');
-    var chevron = document.getElementById('discoveryChevron');
-    var title = document.getElementById('discoveryTitle');
-    if (body.style.display === 'none') {
-      body.style.display = 'block';
-      chevron.textContent = '▼';
-      title.classList.add('open');
-    } else {
-      body.style.display = 'none';
-      chevron.textContent = '▶';
-      title.classList.remove('open');
-    }
+(function () {
+  var lineup = JSON.parse(document.getElementById('chLineup').textContent);
+  var box = document.getElementById('chIncludes'), rowsEl = document.getElementById('chRows');
+  var filter = document.getElementById('chFilter'), saved = box.value, saving = false;
+  var rows = [];
+
+  function parse(text) {
+    return text.split(/[\n,]/).map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+      var at = line.indexOf('|');
+      return at < 0 ? { num: '', name: line } : { num: line.slice(0, at).trim(), name: line.slice(at + 1).trim() };
+    });
+  }
+  function write() {
+    box.value = rows.map(function (row) { return row.num ? row.num + '|' + row.name : row.name; }).join('\n');
+  }
+  function tidy(text) { return text.split('\n').map(function (line) { return line.trim(); }).filter(Boolean).join('\n'); }
+  function byNumber() {
+    rows.sort(function (a, b) { return (parseFloat(a.num) || 1e9) - (parseFloat(b.num) || 1e9); });
   }
 
+  function check() {
+    var seen = {}, twice = '', bad = '';
+    rows.forEach(function (row) { if (row.num) seen[row.num] = (seen[row.num] || 0) + 1; });
+    rows.forEach(function (row) {
+      var wrong = row.num !== '' && !/^\d+(\.\d+)?$/.test(row.num);
+      if (wrong) bad = bad || row.num;
+      if (seen[row.num] > 1) twice = twice || row.num;
+      if (row.input) row.input.classList.toggle('bad', wrong || seen[row.num] > 1);
+      // Never hide a row that needs fixing.
+      if (row.el && (wrong || seen[row.num] > 1)) row.el.hidden = false;
+    });
+    var changed = tidy(box.value) !== tidy(saved);
+    document.getElementById('chSave').hidden = !changed;
+    document.getElementById('chSubmit').disabled = !!(twice || bad);
+    document.getElementById('chSaveText').textContent =
+      twice ? 'Two channels use number ' + twice + '.' : bad ? '“' + bad + '” is not a number.' : 'Changes not saved yet.';
+    document.getElementById('chCount').textContent = rows.length + (rows.length === 1 ? ' channel' : ' channels');
+  }
+
+  // The first few keep the page short; all rows still save.
+  var FIRST = 30, all = false;
+  function show() {
+    var want = filter.value.trim().toLowerCase(), shown = 0;
+    var limit = all || want || rows.length <= FIRST + 5 ? Infinity : FIRST;
+    rows.forEach(function (row) {
+      row.el.hidden = !!want && row.num.indexOf(want) !== 0 && row.name.toLowerCase().indexOf(want) < 0;
+      if (row.el.hidden) return;
+      shown++;
+      if (shown > limit && !row.fresh && !row.input.classList.contains('bad')) row.el.hidden = true;
+    });
+    var more = document.getElementById('chAll');
+    more.hidden = limit === Infinity;
+    more.textContent = 'Show all ' + rows.length + ' channels';
+    document.getElementById('chNone').hidden = shown > 0 || !rows.length;
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function draw() {
+    rowsEl.textContent = '';
+    rows.forEach(function (row) {
+      var line = el('div', 'ch-row' + (row.fresh ? ' new' : ''));
+      var known = row.fresh ? null : lineup[row.first === undefined ? row.num : row.first];
+      if (row.first === undefined) row.first = row.num;
+      var pic = known && known.image ? el('img') : el('div', 'noimg');
+      if (known && known.image) {
+        pic.loading = 'lazy'; pic.alt = ''; pic.referrerPolicy = 'no-referrer';
+        pic.onerror = function () { pic.replaceWith(el('div', 'noimg')); };
+        pic.src = known.image;
+      }
+      var num = el('input', 'form-input num');
+      num.type = 'text'; num.inputMode = 'decimal'; num.value = row.num; num.maxLength = 8;
+      num.setAttribute('aria-label', 'Number for ' + row.name);
+      num.addEventListener('input', function () { row.num = num.value.trim(); write(); check(); });
+      num.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); num.blur(); } });
+      row.input = num;
+      var name = el('div', 'name', row.name);
+      if (row.fresh) name.appendChild(el('small', '', 'New'));
+      else if (!known) name.appendChild(el('small', 'warn', 'Not found at the provider'));
+      var remove = el('button', 'btn btn-sm btn-outline', 'Remove');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove ' + row.name);
+      remove.addEventListener('click', function () {
+        rows.splice(rows.indexOf(row), 1);
+        line.remove(); write(); check(); show();
+      });
+      [pic, num, name, remove].forEach(function (part) { line.appendChild(part); });
+      row.el = line;
+      rowsEl.appendChild(line);
+    });
+    check(); show();
+  }
+
+  document.getElementById('chAll').addEventListener('click', function () { all = true; show(); });
+  function load(text) { rows = parse(text); byNumber(); draw(); }
+
+  filter.addEventListener('input', show);
+  filter.addEventListener('keydown', function (event) { if (event.key === 'Enter') event.preventDefault(); });
+  box.addEventListener('input', function () { rows = parse(box.value); draw(); });
+  document.getElementById('chReset').addEventListener('click', function () { box.value = saved; load(saved); });
+  document.getElementById('chForm').addEventListener('submit', function () { saving = true; });
+  window.addEventListener('beforeunload', function (event) {
+    if (!saving && tidy(box.value) !== tidy(saved)) event.preventDefault();
+  });
+
+  // Add a channel: search the provider's full list.
+  var panel = document.getElementById('chAdd'), search = document.getElementById('chSearch');
+  var hits = document.getElementById('chHits'), timer, asked = 0;
+  function note(text) { hits.textContent = ''; var p = el('p', 'ch-note', text); p.style.margin = 0; hits.appendChild(p); }
+  document.getElementById('chAddOpen').addEventListener('click', function () {
+    panel.hidden = !panel.hidden;
+    this.textContent = panel.hidden ? 'Add a channel' : 'Close';
+    if (!panel.hidden) search.focus();
+  });
+  search.addEventListener('keydown', function (event) { if (event.key === 'Enter') event.preventDefault(); });
+  search.addEventListener('input', function () {
+    clearTimeout(timer);
+    var want = search.value.trim();
+    if (want.length < 2) { asked++; return note('Type at least 2 letters.'); }
+    timer = setTimeout(function () { find(want); }, 350);
+  });
+  function find(want) {
+    var mine = ++asked;
+    note('Searching…');
+    fetch('/m3u_browser_data/{{ item.id }}?per_page=30&search=' + encodeURIComponent(want)).then(function (res) {
+      if (!res.ok) throw new Error();
+      return res.json();
+    }).then(function (data) {
+      if (mine !== asked) return;
+      if (!data.channels.length) return note('Nothing found.');
+      hits.textContent = '';
+      data.channels.forEach(function (channel) {
+        var line = el('div', 'hit'), label = el('span', '', channel.name);
+        if (channel.group) label.appendChild(el('small', '', channel.group));
+        var have = rows.some(function (row) { return row.name === channel.name; });
+        var add = el('button', 'btn btn-sm ' + (have ? 'btn-outline' : 'btn-primary'), have ? 'On list' : 'Add');
+        add.type = 'button';
+        add.disabled = have;
+        add.addEventListener('click', function () {
+          if (/[,\n]/.test(channel.name)) { label.appendChild(el('small', 'warn', 'Names with a comma cannot be added.')); add.disabled = true; return; }
+          var top = rows.reduce(function (most, row) { return Math.max(most, Math.floor(parseFloat(row.num)) || 0); }, 0);
+          rows.unshift({ num: String(top + 1), name: channel.name, fresh: true });
+          add.textContent = 'Added'; add.disabled = true;
+          filter.value = '';
+          write(); draw();
+        });
+        line.appendChild(label); line.appendChild(add); hits.appendChild(line);
+      });
+      if (data.total > data.channels.length) {
+        var more = el('p', 'ch-note', 'Showing ' + data.channels.length + ' of ' + data.total + '. Type more to narrow it down.');
+        more.style.margin = '8px 0 0';
+        hits.appendChild(more);
+      }
+    }).catch(function () { if (mine === asked) note('Search failed. Fetch the M3U on the Providers page, then try again.'); });
+  }
+
+  load(saved);
+})();
 </script>
+{% endif %}
 {% endblock %}

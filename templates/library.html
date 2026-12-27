@@ -1,258 +1,291 @@
 {% extends "base.html" %}
-
 {% block content %}
 <style>
-  .library-top-form {
-    display: flex;
-    gap: 12px;
-    align-items: end;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
+  .lib-search { display: flex; gap: 8px; }
+  .lib-search input { flex: 1; min-width: 0; font-size: 1rem; padding: 10px 14px; }
+  .lib-more { margin-top: 10px; }
+  .lib-more summary, .lib-refresh summary {
+    cursor: pointer; color: var(--text-muted); font-size: 0.85rem; padding: 6px 0;
+    display: flex; align-items: center; gap: 6px; list-style: none; min-height: 0;
   }
-  .library-tabs {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+  .lib-more summary::-webkit-details-marker, .lib-refresh summary::-webkit-details-marker { display: none; }
+  .lib-more summary::before, .lib-refresh summary::before { content: '▸'; }
+  .lib-more[open] summary::before, .lib-refresh details[open] summary::before { content: '▾'; }
+  .lib-fields { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px; align-items: end; }
+  .lib-fields label { flex: 1 1 200px; font-size: 0.8rem; color: var(--text-muted); }
+  .lib-fields .check { flex-basis: 100%; display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 0.9rem; }
+
+  .lib-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .lib-head h2 { font-size: 1.05rem; margin: 0; }
+  .lib-tabs { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lib-tabs a {
+    padding: 9px 16px; font-weight: 600; font-size: 0.9rem; text-decoration: none; color: var(--text);
+    background: var(--surface);
   }
-  .library-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    align-items: end;
+  .lib-tabs a.on { background: var(--primary); color: #fff; }
+  .lib-head input { flex: 1 1 180px; min-width: 0; }
+
+  .posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px 12px; }
+  .poster { min-width: 0; display: flex; flex-direction: column; }
+  .poster[hidden] { display: none; }
+  .poster-pic {
+    aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: #1e293b; color: #cbd5e1;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 0.85rem; font-weight: 600; padding: 8px; position: relative;
   }
-  .library-search-form {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
-    align-items: end;
+  .poster-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .poster-pic .lang {
+    position: absolute; top: 6px; left: 6px; background: rgba(2,6,23,0.8); color: #fff;
+    border-radius: 4px; padding: 1px 6px; font-size: 0.7rem;
   }
-  .library-rows td {
-    padding: 8px 0;
-    border-top: 1px solid var(--border);
+  .poster-name {
+    font-size: 0.85rem; font-weight: 600; line-height: 1.3; margin: 6px 0; min-height: 2.6em;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
   }
-  .search-results-card {
-    background: rgba(37, 99, 235, 0.08);
-    border-color: rgba(37, 99, 235, 0.35);
+  .posters.short .poster:nth-child(n+19) { display: none; }
+  .lib-all { width: 100%; justify-content: center; margin-top: 14px; }
+  .poster form { margin-top: auto; }
+  .poster .btn { width: 100%; justify-content: center; }
+  .poster .on-tv { color: var(--success); font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; }
+
+  .lib-group { font-size: 0.95rem; font-weight: 700; margin: 18px 0 10px; }
+  .lib-group:first-of-type { margin-top: 0; }
+  .lib-refresh .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .lib-refresh .row > div { flex: 1 1 200px; min-width: 0; }
+  .lib-note { color: var(--text-muted); font-size: 0.85rem; margin: 0; }
+
+  .lib-toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 950;
+    display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px);
+    background: #0f172a; color: #f1f5f9; border: 1px solid #334155; border-radius: 10px;
+    padding: 10px 12px 10px 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-size: 0.9rem;
   }
+  .lib-toast span { min-width: 0; }
+  .lib-toast .btn { flex: none; }
+  .lib-toast .x { background: none; border: 0; color: #94a3b8; font-size: 1.1rem; width: 36px; height: 40px; cursor: pointer; flex: none; }
 
   @media (max-width: 768px) {
-    body {
-      font-size: 16px;
-    }
-    .sidebar {
-      display: none !important;
-    }
-    .main-content {
-      padding: 14px !important;
-      width: 100% !important;
-    }
-    .page-header h1 {
-      font-size: 24px;
-    }
-    .page-header p,
-    .card,
-    .card-title,
-    table,
-    td,
-    p,
-    label {
-      font-size: 15px;
-    }
-    .btn,
-    button,
-    input,
-    select {
-      font-size: 16px !important;
-    }
-    .library-top-form,
-    .library-search-form,
-    .library-actions {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 10px;
-    }
-    .library-tabs .btn {
-      flex: 1;
-      justify-content: center;
-    }
-    .library-search-form input[type="search"],
-    .library-search-form select,
-    .library-top-form select {
-      width: 100%;
-      min-width: 0;
-    }
-    .library-actions .btn {
-      width: 100%;
-      justify-content: center;
-      min-height: 44px;
-    }
+    .posters { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; }
+    .poster .btn { padding: 6px 4px; }
+    .lib-tabs { flex: 1 1 100%; }
+    .lib-tabs a { flex: 1; text-align: center; padding: 12px; }
+    .lib-refresh form.go, .lib-refresh form.go .btn { width: 100%; }
+    .lib-toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
   }
+  @media (max-width: 350px) { .posters { grid-template-columns: repeat(2, 1fr); } }
 </style>
+
+{% set pid = provider.id if provider else '' %}
+{% macro hidden(card_kind) %}
+<input type="hidden" name="provider_id" value="{{ pid }}">
+<input type="hidden" name="kind" value="{{ card_kind }}">
+<input type="hidden" name="lang" value="{{ lang }}">
+{% endmacro %}
+{% macro poster(card, searching) %}
+<div class="poster" data-name="{{ card.name|lower }}">
+  <div class="poster-pic">
+    {{ card.name }}
+    {% if card.poster %}<img src="{{ card.poster }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+    {% if card.language and card.language not in ('EN', '—') %}<span class="lang">{{ card.language }}</span>{% endif %}
+  </div>
+  <div class="poster-name" title="{{ card.name }}">{{ card.name }}</div>
+  {% if searching and card.picked %}<div class="on-tv">✓ On your list</div>{% endif %}
+  <form method="post" action="/library/{{ 'add' if searching and not card.picked else 'remove' }}" class="keep-place">
+    {{ hidden(card.kind) }}
+    <input type="hidden" name="stream_id" value="{{ card.id }}">
+    {% if searching %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    {% if searching and not card.picked %}
+    <button type="submit" class="btn btn-sm btn-primary" aria-label="Add {{ card.name }}">Add</button>
+    {% else %}
+    <button type="submit" class="btn btn-sm btn-outline" aria-label="Remove {{ card.name }}">Remove</button>
+    {% endif %}
+  </form>
+</div>
+{% endmacro %}
 
 <div class="page-header">
   <h1>Movies and series</h1>
   <p>Pick titles for Jellyfin and the IPTV Me TV app. Live TV is not changed.</p>
 </div>
 
-{% if added %}<div class="flash flash-success">Added. The TV app has it now. Refresh to add it to Jellyfin.</div>{% endif %}
-{% if removed %}<div class="flash flash-success">Removed. It is gone from the TV app. Refresh to take it out of Jellyfin.</div>{% endif %}
 {% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds, and the TV app looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
 {% if scheduled %}<div class="flash flash-success">Nightly refresh schedule saved.</div>{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
-<div class="card" style="margin-bottom:16px;">
-  <form method="get" action="/library" class="library-top-form">
+<div class="card">
+  <form method="get" action="/library" id="libSearch">
     <input type="hidden" name="kind" value="{{ kind }}">
-    <input type="hidden" name="lang" value="{{ lang }}">
-    <label style="font-size:13px;">
-      Provider<br>
-      <select name="provider" onchange="this.form.submit()" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-        {% for item in providers %}
-        <option value="{{ item.id }}" {% if provider and item.id == provider.id %}selected{% endif %}>{{ item.name }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <div class="library-tabs">
-      <a class="btn {% if kind == 'movie' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=movie&lang={{ lang }}">Movies</a>
-      <a class="btn {% if kind == 'series' %}btn-primary{% endif %}" href="/library?provider={{ provider.id if provider else '' }}&kind=series&lang={{ lang }}">Series</a>
-    </div>
-  </form>
-
-  <div class="library-actions">
-    <form method="get" action="/library" class="library-search-form">
-      <input type="hidden" name="provider" value="{{ provider.id if provider else '' }}">
-      <input type="hidden" name="kind" value="{{ kind }}">
-      <label style="font-size:13px;">
-        Language<br>
-        <select name="lang" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-          {% for option in languages %}
-          <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <input type="search" name="q" value="{{ q }}" placeholder="Type a title" minlength="2" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-width:220px;">
+    <div class="lib-search">
+      <input type="search" name="q" value="{{ q }}" class="form-input" placeholder="Search movies and series" minlength="2" aria-label="Search movies and series" autocomplete="off">
       <button type="submit" class="btn btn-primary">Search</button>
-    </form>
+    </div>
+    <details class="lib-more">
+      <summary>{{ provider.name if provider else 'No provider' }}, {% for option in languages if option.value == lang %}{{ option.label|lower if lang == 'ALL' else option.label }}{% else %}{{ lang }}{% endfor %}</summary>
+      <div class="lib-fields">
+        <label>Provider
+          <select name="provider" class="form-select" onchange="this.form.submit()">
+            {% for item in providers %}
+            <option value="{{ item.id }}" {% if provider and item.id == provider.id %}selected{% endif %}>{{ item.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Language
+          <select name="lang" class="form-select" onchange="this.form.submit()">
+            {% for option in languages %}
+            <option value="{{ option.value }}" {% if option.value == lang %}selected{% endif %}>{{ option.label }}{% if option.count %} ({{ option.count }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+    </details>
+  </form>
+</div>
 
-    <form method="post" action="/library/refresh" id="libraryRefreshForm">
-      <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
-      <input type="hidden" name="kind" value="{{ kind }}">
-      <input type="hidden" name="lang" value="{{ lang }}">
-      <button type="submit" class="btn btn-primary" id="libraryRefreshBtn" {% if not provider %}disabled{% endif %}>Refresh</button>
+{% if q %}
+<div class="card" id="found">
+  <div class="lib-head">
+    <h2>Results for “{{ q }}”</h2>
+    <a class="btn btn-sm btn-outline" href="/library?provider={{ pid }}&kind={{ kind }}&lang={{ lang }}" style="margin-left:auto;">Close search</a>
+  </div>
+  {% if not found.movie and not found.series %}
+  <p class="lib-note">Nothing found. Try fewer words{% if lang != 'ALL' %}, or any language{% endif %}.</p>
+  {% endif %}
+  {% for each, label in [('movie', 'Movies'), ('series', 'Series')] %}
+  {% if found[each] %}
+  <div class="lib-group">{{ label }} ({{ found[each]|length }}{% if found[each]|length >= 25 %}+{% endif %})</div>
+  <div class="posters">{% for card in found[each] %}{{ poster(card, true) }}{% endfor %}</div>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="lib-head">
+    <h2>Your list</h2>
+    <div class="lib-tabs">
+      {% for each, label in [('movie', 'Movies'), ('series', 'Series')] %}
+      <a href="/library?provider={{ pid }}&kind={{ each }}&lang={{ lang }}"{% if kind == each %} class="on" aria-current="page"{% endif %}>{{ label }} ({{ counts[each] }})</a>
+      {% endfor %}
+    </div>
+    {% if selected|length > 12 %}
+    <input type="search" id="libFilter" class="form-input" placeholder="Find in your list" aria-label="Find in your list">
+    {% endif %}
+  </div>
+  {% if selected %}
+  <div class="posters" id="libList">{% for card in selected %}{{ poster(card, false) }}{% endfor %}</div>
+  {% if selected|length > 18 %}<button type="button" class="btn btn-secondary lib-all" id="libAll" hidden>Show all {{ selected|length }}</button>{% endif %}
+  <p class="lib-note" id="libNone" hidden>Nothing on your list matches.</p>
+  {% else %}
+  <p class="lib-note">Nothing here yet. Search above to add {{ 'a movie' if kind == 'movie' else 'a series' }}.</p>
+  {% endif %}
+</div>
+
+<div class="card lib-refresh">
+  <div class="row">
+    <div>
+      <div class="card-title" style="margin-bottom:4px;">Refresh</div>
+      <p class="lib-note">Updates Jellyfin and looks for new episodes.<br>
+        Last refresh: {{ last_refresh or 'never' }}. {% if nightly_enabled %}Runs every night at {{ nightly_text }}.{% else %}Nightly refresh is off.{% endif %}</p>
+    </div>
+    <form method="post" action="/library/refresh" id="libraryRefreshForm" class="go">
+      {{ hidden(kind) }}
+      <button type="submit" class="btn btn-secondary" id="libraryRefreshBtn" {% if not provider %}disabled{% endif %}>Refresh now</button>
     </form>
   </div>
-
-  <div id="libraryRefreshFeedback" class="info-box" style="display:none;margin-top:10px;">
-    Refresh in progress… updating movies and series picks for this provider.
-  </div>
-
-  <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh updates Jellyfin with your selected list, and looks for new episodes for Jellyfin and the TV app.</p>
-
-  <hr class="divider" style="margin:14px 0;">
-  <details style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
-    <summary style="cursor:pointer;font-weight:600;">Nightly auto-refresh schedule</summary>
-    <form method="post" action="/library/schedule" class="library-top-form" style="margin:10px 0 0 0;align-items:center;">
-      <input type="hidden" name="provider_id" value="{{ provider.id if provider else '' }}">
-      <input type="hidden" name="kind" value="{{ kind }}">
-      <input type="hidden" name="lang" value="{{ lang }}">
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+  <div id="libraryRefreshFeedback" class="info-box" style="display:none;margin-top:10px;">Refreshing. This can take a minute.</div>
+  <details style="margin-top:8px;">
+    <summary>Nightly schedule</summary>
+    <form method="post" action="/library/schedule" class="lib-fields">
+      {{ hidden(kind) }}
+      <label class="check">
         <input type="checkbox" name="nightly_enabled" value="1" {% if nightly_enabled %}checked{% endif %}>
-        Enable nightly refresh (movies + series)
+        Refresh every night
       </label>
-      <label style="font-size:13px;">
-        Time<br>
-        <input type="time" name="nightly_time" value="{{ nightly_time }}" required style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+      <label style="flex:0 1 160px;">Time
+        <input type="time" name="nightly_time" value="{{ nightly_time }}" required class="form-input">
       </label>
-      <button type="submit" class="btn">Save schedule</button>
+      <button type="submit" class="btn btn-outline">Save schedule</button>
     </form>
   </details>
 </div>
 
-<div class="card search-results-card" style="margin-bottom:16px;">
-  <div class="card-title">Search results{% if q %} for “{{ q }}”{% endif %}</div>
-  {% if q and not results %}
-  <p style="color:var(--text-muted);margin:0;">No matches to add.</p>
-  {% endif %}
-  {% if results %}
-  <table style="width:100%;border-collapse:collapse;">
-    <thead>
-      <tr>
-        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;">Name</th>
-        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;width:80px;">Lang</th>
-        <th style="text-align:right;padding:6px 0;color:var(--text-muted);font-size:12px;width:90px;">Action</th>
-      </tr>
-    </thead>
-    <tbody class="library-rows">
-    {% for row in results %}
-    <tr>
-      <td>{{ row.name }}</td>
-      <td style="color:var(--text-muted);">{{ row.language }}</td>
-      <td style="text-align:right;width:90px;">
-        <form method="post" action="/library/add">
-          <input type="hidden" name="provider_id" value="{{ provider.id }}">
-          <input type="hidden" name="kind" value="{{ kind }}">
-          <input type="hidden" name="lang" value="{{ lang }}">
-          <input type="hidden" name="stream_id" value="{{ row.id }}">
-          <input type="hidden" name="q" value="{{ q }}">
-          <button type="submit" class="btn" style="padding:4px 10px;">Add</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</div>
-
-<div class="card">
-  <div class="card-title">Selected {{ 'movies' if kind == 'movie' else 'series' }} ({{ selected|length }})</div>
-  {% if not selected %}
-  <p style="color:var(--text-muted);margin:0;">Nothing picked yet.</p>
+{% if added or removed %}
+<div class="lib-toast" role="status" id="libToast">
+  {% if undo %}
+  <span>Removed {{ undo.name }}.</span>
+  <form method="post" action="/library/add" class="keep-place">
+    {{ hidden(kind) }}
+    <input type="hidden" name="stream_id" value="{{ undo.id }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <button type="submit" class="btn btn-sm btn-primary">Undo</button>
+  </form>
+  {% elif removed %}
+  <span>Removed.</span>
   {% else %}
-  <table style="width:100%;border-collapse:collapse;">
-    <thead>
-      <tr>
-        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;">Name</th>
-        <th style="text-align:left;padding:6px 0;color:var(--text-muted);font-size:12px;width:80px;">Lang</th>
-        <th style="text-align:right;padding:6px 0;color:var(--text-muted);font-size:12px;width:90px;">Action</th>
-      </tr>
-    </thead>
-    <tbody class="library-rows">
-    {% for row in selected %}
-    <tr>
-      <td>{{ row.name }}</td>
-      <td style="color:var(--text-muted);">{{ row.language }}</td>
-      <td style="text-align:right;width:90px;">
-        <form method="post" action="/library/remove">
-          <input type="hidden" name="provider_id" value="{{ provider.id }}">
-          <input type="hidden" name="kind" value="{{ kind }}">
-          <input type="hidden" name="lang" value="{{ lang }}">
-          <input type="hidden" name="stream_id" value="{{ row.id }}">
-          <button type="submit" class="btn" style="padding:4px 10px;">Remove</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <span>Added. The TV app has it now. Refresh to add it to Jellyfin.</span>
   {% endif %}
+  <button type="button" class="x" aria-label="Close" onclick="document.getElementById('libToast').remove()">✕</button>
 </div>
+{% endif %}
 
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var form = document.getElementById('libraryRefreshForm');
-    var btn = document.getElementById('libraryRefreshBtn');
-    var feedback = document.getElementById('libraryRefreshFeedback');
-    if (!form || !btn || !feedback) return;
+  (function () {
+    // A long list starts short, so Refresh below it stays in reach.
+    var list = document.getElementById('libList'), all = document.getElementById('libAll');
+    var openKey = 'libraryOpen{{ kind }}';
+    function shorten(short) {
+      if (!all) return;
+      list.classList.toggle('short', short);
+      all.hidden = !short;
+    }
+    if (all) {
+      var open = false;
+      try { open = sessionStorage.getItem(openKey) === '1'; } catch (e) {}
+      shorten(!open);
+      all.addEventListener('click', function () {
+        shorten(false);
+        try { sessionStorage.setItem(openKey, '1'); } catch (e) {}
+      });
+    }
 
-    form.addEventListener('submit', function () {
-      feedback.style.display = 'block';
+    // Add and Remove reload the page. Come back to the same spot.
+    var key = 'libraryScroll';
+    document.querySelectorAll('form.keep-place').forEach(function (form) {
+      form.addEventListener('submit', function () {
+        try { sessionStorage.setItem(key, String(window.scrollY)); } catch (e) {}
+      });
+    });
+    try {
+      var place = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      if (place && document.getElementById('libToast')) window.scrollTo(0, Number(place));
+    } catch (e) {}
+
+    // Reloading the page must not bring the message back.
+    if (/[?&](added|removed|refreshed|scheduled|error)=/.test(location.search)) {
+      var url = new URL(location.href);
+      ['added', 'removed', 'refreshed', 'failed', 'scheduled', 'error'].forEach(function (name) { url.searchParams.delete(name); });
+      history.replaceState(null, '', url);
+    }
+
+    var filter = document.getElementById('libFilter');
+    if (filter) filter.addEventListener('input', function () {
+      var want = filter.value.trim().toLowerCase(), shown = 0;
+      if (want) shorten(false);
+      document.querySelectorAll('#libList .poster').forEach(function (card) {
+        card.hidden = card.dataset.name.indexOf(want) < 0;
+        if (!card.hidden) shown++;
+      });
+      document.getElementById('libNone').hidden = shown > 0;
+    });
+
+    var form = document.getElementById('libraryRefreshForm');
+    if (form) form.addEventListener('submit', function () {
+      document.getElementById('libraryRefreshFeedback').style.display = 'block';
+      var btn = document.getElementById('libraryRefreshBtn');
       btn.disabled = true;
       btn.textContent = 'Refreshing…';
-      btn.classList.remove('btn-primary');
-      btn.classList.add('btn-secondary');
     });
-  });
+  })();
 </script>
 {% endblock %}

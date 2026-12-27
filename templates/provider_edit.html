@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+  @media (max-width: 768px) {
+    .conn, .conn tbody, .conn tr, .conn th, .conn td { display: block; }
+    .conn tr { padding: 6px 0; }
+    .conn th, .conn td { padding: 2px 0; border: 0; background: none; }
+  }
+</style>
 <div class="page-header">
   <div class="flex flex-center" style="justify-content: space-between; flex-wrap: wrap; gap: 12px;">
     <div>
@@ -19,10 +26,11 @@
       <span class="text-sm text-muted">Expires {{ item.provider_exp_date }}</span>
       {% endif %}
       <form method="POST" action="/providers/{{ item.id }}/toggle_enabled" style="display:inline;">
-        <button type="submit" class="btn btn-outline btn-sm">{{ 'Enable Provider' if not item.enabled else 'Disable Provider' }}</button>
+        <button type="submit" class="btn btn-outline btn-sm">{{ 'Enable' if not item.enabled else 'Disable' }}</button>
       </form>
       <form method="POST" action="/providers/{{ item.id }}/delete" style="display:inline;"
-            onsubmit="return confirm('Delete provider {{ item.name }}? This cannot be undone.')">
+            data-name="{{ item.name }}"
+            onsubmit="return confirm('Delete provider ' + this.dataset.name + '? This cannot be undone.')">
         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
       </form>
     </div>
@@ -159,8 +167,8 @@
 {% if item and not is_new %}
 
 <!-- Proxy Credentials -->
-<div class="card">
-  <div class="card-title">Proxy Credentials</div>
+<details class="card fold">
+  <summary>Login for IPTV apps <small>address, username, playlist links</small></summary>
   <p class="text-muted text-sm mb-12">
     Credentials IPTV apps use to connect to this proxy. Must be unique per provider.
   </p>
@@ -187,16 +195,16 @@
 
   <hr class="divider" />
 
-  <div class="card-title" style="font-size: 13px; margin-bottom: 8px;">Connection Info</div>
+  <div class="card-title" style="font-size: 13px; margin-bottom: 8px;">Connection info</div>
   <p class="text-sm text-muted mb-8">Configure your IPTV app with these settings. Use server URL without a path — credentials route to the correct provider automatically.</p>
-  <table class="table">
+  <table class="table conn">
     <tr><th>Server URL</th><td><code>{{ base_url }}</code></td></tr>
     <tr><th>Username</th><td><code>{{ item.proxy_username }}</code></td></tr>
     <tr><th>Password</th><td><code>{{ item.proxy_password }}</code></td></tr>
     <tr><th>M3U URL</th><td><code>{{ base_url }}/get.php?username={{ item.proxy_username }}&amp;password={{ item.proxy_password }}&amp;type=m3u_plus</code></td></tr>
     <tr><th>EPG / XMLTV</th><td><code>{{ base_url }}/xmltv.php?username={{ item.proxy_username }}&amp;password={{ item.proxy_password }}</code></td></tr>
   </table>
-</div>
+</details>
 
 <!-- Provider Status -->
 <div class="card">
