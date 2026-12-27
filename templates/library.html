@@ -92,12 +92,12 @@
 
 <div class="page-header">
   <h1>Movies and series</h1>
-  <p>Pick titles, then refresh to write Jellyfin files. Live TV is not changed.</p>
+  <p>Pick titles for Jellyfin and the IPTV Me TV app. Live TV is not changed.</p>
 </div>
 
-{% if added %}<div class="flash flash-success">Added to the list. Refresh when you want it in Jellyfin.</div>{% endif %}
-{% if removed %}<div class="flash flash-success">Removed from the list. Refresh to take it out of Jellyfin.</div>{% endif %}
-{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
+{% if added %}<div class="flash flash-success">Added. The TV app has it now. Refresh to add it to Jellyfin.</div>{% endif %}
+{% if removed %}<div class="flash flash-success">Removed. It is gone from the TV app. Refresh to take it out of Jellyfin.</div>{% endif %}
+{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds, and the TV app looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
 {% if scheduled %}<div class="flash flash-success">Nightly refresh schedule saved.</div>{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
@@ -147,7 +147,7 @@
     Refresh in progress… updating movies and series picks for this provider.
   </div>
 
-  <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh writes this provider's selected list into Jellyfin folders and removes titles you unselected.</p>
+  <p style="color:var(--text-muted);font-size:13px;margin:10px 0 0 0;">Refresh updates Jellyfin with your selected list, and looks for new episodes for Jellyfin and the TV app.</p>
 
   <hr class="divider" style="margin:14px 0;">
   <details style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;">

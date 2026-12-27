@@ -1,5 +1,6 @@
 """Movies and series picker. Add and remove save the list. Refresh writes files."""
 
+import asyncio
 import datetime
 import logging
 import os
@@ -31,6 +32,7 @@ _SCHEDULER_STARTED = False
 _SCHEDULER_LOCK = threading.Lock()
 _SCHEDULE_LAST_RUN_KEY = ""
 _SCHEDULE_DEFAULT_TIME = "03:15"
+_REFRESH_LOCK = threading.Lock()     # one refresh at a time writes the files
 
 
 def picks_path() -> str:
@@ -133,6 +135,11 @@ def _nightly_schedule(db: Session) -> tuple[bool, str]:
 
 
 def _refresh_library_for_provider(db: Session, provider_id: int) -> dict:
+    with _REFRESH_LOCK:
+        return _write_library_for_provider(db, provider_id)
+
+
+def _write_library_for_provider(db: Session, provider_id: int) -> dict:
     item = db.query(Item).filter(Item.id == provider_id, Item.enabled == 1).first()
     if not item or not item.slug or not item.proxy_username or not item.proxy_password:
         return {"ok": False, "error": "Provider is missing a proxy login", "written": 0, "removed": 0, "failed": 0}
@@ -392,7 +399,8 @@ async def library_refresh(
     db: Session = Depends(get_db),
 ):
     try:
-        result = _refresh_library_for_provider(db, provider_id)
+        # In a thread: it asks the provider about each title, and live TV must keep flowing meanwhile.
+        result = await asyncio.to_thread(_refresh_library_for_provider, db, provider_id)
     except Exception:
         logger.exception("library refresh write failed")
         return RedirectResponse(_back(provider_id, _kind(kind), lang=_clean_lang(lang), error="Refresh+failed"), status_code=303)

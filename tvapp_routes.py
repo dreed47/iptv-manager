@@ -10,7 +10,9 @@ provider connection from someone watching live. No reply includes provider addre
 """
 import asyncio
 import logging
+import os
 import re
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -147,6 +149,15 @@ def picked(provider_id: int, kind: str) -> list[dict]:
     return sorted(found, key=lambda pick: (pick["title"].lower(), pick["id"]))
 
 
+def refreshed() -> int | None:
+    """When Refresh last ran, in seconds since 1970, so the TV app can look for new episodes too."""
+    try:
+        with open(os.path.join(library_routes.library_dir(), ".refresh"), encoding="utf-8") as stamp:
+            return int(datetime.fromisoformat(stamp.read().strip()).timestamp())
+    except (OSError, ValueError):
+        return None
+
+
 def _picked(provider: Item, number: str, kind: str) -> dict:
     for pick in picked(provider.id, kind):
         if pick["id"] == number:
@@ -189,7 +200,7 @@ def details_of(info: dict, private: list[str]) -> dict:
 
 @router.get("/movies")
 async def list_movies(db: Session = Depends(get_db)):
-    return {"movies": await asyncio.to_thread(picked, streaming_provider(db).id, "movie")}
+    return {"movies": await asyncio.to_thread(picked, streaming_provider(db).id, "movie"), "refreshed": refreshed()}
 
 
 async def _catalog_row(db: Session, provider: Item, number: str, kind: str):
@@ -278,7 +289,7 @@ async def _series_info(db: Session, provider: Item, number: str) -> dict:
 
 @router.get("/series")
 async def list_series(db: Session = Depends(get_db)):
-    return {"series": await asyncio.to_thread(picked, streaming_provider(db).id, "series")}
+    return {"series": await asyncio.to_thread(picked, streaming_provider(db).id, "series"), "refreshed": refreshed()}
 
 
 @router.get("/series/{number}")

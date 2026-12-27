@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -248,6 +249,17 @@ class TvSeriesTest(unittest.TestCase):
     def test_lists_only_picked_series_of_this_provider(self):
         series = self.client.get("/api/tv/series").json()["series"]
         self.assertEqual([(s["id"], s["title"], s["year"]) for s in series], [("81", "Andor", "2022")])
+
+    def test_lists_say_when_the_library_was_refreshed(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(tvapp_routes.library_routes, "library_dir", lambda: folder):
+            self.assertIsNone(self.client.get("/api/tv/series").json()["refreshed"])
+            tvapp_routes.library_picks.write_tree(folder, {})
+            for kind in ("series", "movies"):
+                self.assertAlmostEqual(self.client.get(f"/api/tv/{kind}").json()["refreshed"], time.time(), delta=5)
+            with open(os.path.join(folder, ".refresh"), "w") as stamp:
+                stamp.write("not a time")
+            self.assertIsNone(self.client.get("/api/tv/series").json()["refreshed"])
 
     def test_details_list_the_episodes_in_viewing_order(self):
         reply = self.client.get("/api/tv/series/81")
