@@ -282,6 +282,33 @@ async def add_series(number: str, db: Session = Depends(get_db)):
     return await _add(db, number, "series")
 
 
+async def _remove(db: Session, number: str, kind: str) -> dict:
+    """Take a title off the picks, as Remove does on the Library page. Its files go at the next Refresh there."""
+    provider = streaming_provider(db)
+
+    def save():
+        if not any(p["id"] == number for p in picked(provider.id, kind)):
+            return
+        con = library_picks.connect(library_routes.picks_path())
+        try:
+            library_picks.remove_pick(con, provider.id, int(number))
+        finally:
+            con.close()
+
+    await asyncio.to_thread(save)
+    return {"ok": True}
+
+
+@router.delete("/movies/{number}/picked")
+async def remove_movie(number: str, db: Session = Depends(get_db)):
+    return await _remove(db, number, "movie")
+
+
+@router.delete("/series/{number}/picked")
+async def remove_series(number: str, db: Session = Depends(get_db)):
+    return await _remove(db, number, "series")
+
+
 @router.get("/movies")
 async def list_movies(db: Session = Depends(get_db)):
     return {"movies": await asyncio.to_thread(picked, streaming_provider(db).id, "movie"), "refreshed": refreshed()}

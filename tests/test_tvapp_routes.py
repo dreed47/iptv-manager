@@ -189,6 +189,14 @@ class TvMoviesTest(unittest.TestCase):
                          [(7, "movie", "4K-A+ - The Lodge (2024) (US)")])
         self.assertTrue(self.client.get("/api/tv/movies/75").json()["picked"])
 
+    def test_removing_a_movie_touches_that_pick_only(self):
+        for number in ("71", "71", "73", "74", "99", "abc", "071", "\u0661"):
+            self.assertEqual(self.client.delete(f"/api/tv/movies/{number}/picked").status_code, 200, number)
+        con = tvapp_routes.library_picks.connect(self.picks)
+        self.addCleanup(con.close)
+        self.assertEqual([r[0] for r in con.execute("SELECT stream_id FROM picks ORDER BY stream_id")], [72, 73, 74])
+        self.assertFalse(self.client.get("/api/tv/movies/71").json()["picked"])
+
     def engine(self, *viewers):
         stopped = []
         engine = SimpleNamespace(key=("test", viewers), item_id=7, finished=False, stopping=False, idle_since=0,
@@ -324,6 +332,8 @@ class TvSeriesTest(unittest.TestCase):
         self.assertEqual(self.play(84, "7000000002"), 200)
         self.assertEqual(self.client.put("/api/tv/series/84/picked").status_code, 200)
         self.assertEqual({s["id"] for s in self.client.get("/api/tv/series").json()["series"]}, {"81", "84"})
+        self.assertEqual(self.client.delete("/api/tv/series/84/picked").status_code, 200)
+        self.assertEqual({s["id"] for s in self.client.get("/api/tv/series").json()["series"]}, {"81"})
         for number in ("82", "83"):
             self.assertEqual(self.client.put(f"/api/tv/series/{number}/picked").status_code, 404)
 
