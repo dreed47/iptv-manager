@@ -21,16 +21,27 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 - **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Saving a picture updates the guide file and the Jellyfin channel. Reload the channel list.
 - **Channel Number Preservation** — `tvg-chno` values from your provider are passed through to the HDHomeRun lineup and EPG so Plex shows the correct channel numbers.
 - **HDHomeRun Emulation** — Appears as an HDHomeRun tuner on your network; Plex, Jellyfin, and Emby discover it automatically or via manual IP entry.
-- **Generic IPTV App Proxy (Xtream Codes)** — Acts as a full Xtream Codes API server so TiviMate, IPTV Smarters, VLC, and other IPTV apps can connect directly. Serves live channels, VOD, and series through a single proxy. Each provider gets a unique URL slug; point your app at `http://<host>:<port>/<provider-slug>` with the per-provider credentials set in the web UI. See [DEPLOYMENT.md](DEPLOYMENT.md) for details.
-- **OpenVPN Support** — Route all outbound container traffic (to your IPTV provider) through an OpenVPN tunnel. Paste any `.ovpn` config file into the UI, save credentials, and enable with one click. The dashboard and Active Streams panel both show live VPN connection status. See [DEPLOYMENT.md](DEPLOYMENT.md#openvpn) for full setup.
+- **Generic IPTV App Proxy (Xtream Codes)** — Acts as a full Xtream Codes API server so TiviMate, IPTV Smarters, VLC, and other IPTV apps can connect directly. Serves live channels, VOD, and series through a single proxy. Each provider gets a unique URL slug; point your app at `http://<host>:<port>/<provider-slug>` with the per-provider credentials set in the web UI. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
+- **OpenVPN Support** — Route all outbound container traffic (to your IPTV provider) through an OpenVPN tunnel. Paste any `.ovpn` config file into the UI, save credentials, and enable with one click. The dashboard and Active Streams panel both show live VPN connection status. See [DEPLOYMENT.md](docs/DEPLOYMENT.md#openvpn) for full setup.
 - **Session Management** — Set a maximum number of concurrent streams per config (1–unlimited). New connections over the limit receive HTTP 429. The dashboard shows live `active/max` counts. Each active stream row has a **Kill** button; killed clients are blocked from reconnecting for 60 seconds to prevent immediate re-entry.
-- **MQTT Integration** — Publishes real-time stream and VPN state to any MQTT broker every 10 seconds on change (heartbeat every 60 s). Supports Home Assistant MQTT auto-discovery — click **Publish HA Discovery** once and HA creates sensor and binary_sensor entities automatically. Configure in **Tools → MQTT Integration**. See [DEPLOYMENT.md](DEPLOYMENT.md#mqtt-integration) for topic reference and HA card examples.
+- **MQTT Integration** — Publishes real-time stream and VPN state to any MQTT broker every 10 seconds on change (heartbeat every 60 s). Supports Home Assistant MQTT auto-discovery — click **Publish HA Discovery** once and HA creates sensor and binary_sensor entities automatically. Configure in **Tools → MQTT Integration**. See [DEPLOYMENT.md](docs/DEPLOYMENT.md#mqtt-integration) for topic reference and HA card examples.
 - **In-Browser Channel Player** — `/channels` lists your filtered lineup with a built-in video player; click any row to watch in the browser via mpegts.js, or open in VLC/IINA.
 - **Stream Tester** — Test credentials and channel IDs directly from the browser before committing them to your config. Detects Cloudflare-blocked responses (common with VPN exit IPs) and explains the cause.
 - **Health Check Endpoint** — `GET /api/health` returns stream reachability as JSON; integrates with Uptime Kuma (JSON Query monitor) and Home Assistant (REST sensor). Skips the test automatically when a live stream is active to avoid interruptions.
 - **Resilient Stream Proxy** — Automatically reconnects on upstream drops. Detects token-expiry errors (407) and session-rejection errors (458) and refreshes the channel lineup immediately for a fresh URL before retrying.
 - **Scheduled M3U Refresh** — Set a refresh interval (in hours) per config so playlists stay current without manual re-fetching.
 - **Docker** — Single `docker-compose.yml` works on macOS and Linux with no changes. VPN support requires `NET_ADMIN` capability and `/dev/net/tun` (already included in the provided compose file).
+
+## Set up with an AI agent
+
+The easy way. Open an AI agent that can run commands on your computer, and paste this:
+
+```text
+Read https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md
+and set up IPTV Manager for me. Ask me what you need to know first.
+```
+
+It installs the app, builds a starter channel lineup with you, checks the guide, and connects your players. You type your provider login yourself, on the web page. See [agent.md](agent.md).
 
 ## Quick Start
 
@@ -55,7 +66,7 @@ See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for full setup, media server integration
 5. **View filtered lineup** — Click **Filtered Channel Viewer** to confirm the result.
 6. **Connect your media server** — Point Plex/Jellyfin/Emby DVR at `http://<your-ip>:5005`; it discovers the device as an HDHomeRun tuner.
 7. **Add the EPG** — In your media server's DVR settings, enter the EPG URL `http://<your-ip>:5005/epg.xml` so the guide populates automatically. See [EPG Options](#epg--guide-data) below for alternatives.
-8. **Connect IPTV apps (optional)** — In TiviMate, IPTV Smarters, or any Xtream Codes–compatible app, enter `http://<your-ip>:5005/<provider-slug>` as the server with the per-provider credentials from the provider's edit page. See [DEPLOYMENT.md](DEPLOYMENT.md) for details.
+8. **Connect IPTV apps (optional)** — In TiviMate, IPTV Smarters, or any Xtream Codes–compatible app, enter `http://<your-ip>:5005/<provider-slug>` as the server with the per-provider credentials from the provider's edit page. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
 
 ## Filtering Logic
 
