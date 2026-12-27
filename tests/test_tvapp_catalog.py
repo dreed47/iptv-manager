@@ -1,0 +1,104 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import tvapp_catalog
+import tvapp_routes
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from models import get_db
+
+CATALOG = (
+    (1, "NF - Klaus", "movie"), (2, "EN - Klaus (2019)", "movie"), (3, "4K-NF - Klaus (2019)", "movie"),
+    (4, "SC - Klaus (2019)", "movie"), (5, "XXX - Klaus (2019)", "movie"),
+    (10, "EN - Dune  (1984)", "movie"), (11, "EN - Dune (2021)", "movie"), (12, "EN - Dune", "movie"),
+    (13, "MAX - Dune", "series"),
+    (20, "4K-A+ - Severance (2022) (US)", "series"), (21, "EN - Ghosts (GB)", "series"), (22, "EN - Ghosts (US)", "series"),
+    (30, "EN-TOP - 10. Heat (1995)", "movie"), (31, "EN - 10 Things I Hate About You (1999)", "movie"),
+    (32, "TOP - 12 Angry Men (1957)", "movie"),
+    (40, "D+ - Pokemon - Lets Go (2020)", "series"), (50, "EN - \u041c\u043e\u0441\u043a\u0432\u0430", "movie"),
+)
+
+
+def want(title, year=None, kind="movie", service="", countries=()):
+    return {"kind": kind, "title": title, "year": year, "service": service, "countries": list(countries)}
+
+
+class CatalogTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, "catalog_7.db")
+        con = sqlite3.connect(self.path)
+        con.execute("CREATE TABLE streams (stream_id INTEGER, name TEXT, stream_type TEXT)")
+        con.executemany("INSERT INTO streams VALUES (?, ?, ?)", CATALOG)
+        con.commit()
+        con.close()
+
+    def ids(self, *wanted, picked=None):
+        return [f and f["id"] for f in tvapp_catalog.find(self.path, list(wanted), picked or {})]
+
+    def test_names_are_taken_apart(self):
+        self.assertEqual(tvapp_catalog.split_name("4K-A+ - Severance (2022) (US)"),
+                         {"tag": "4K-A+", "is_4k": True, "title": "Severance", "year": "2022", "country": "US"})
+        self.assertEqual(tvapp_catalog.split_name("EN - Shameless (US) (2011)")["title"], "Shameless")
+        self.assertEqual(tvapp_catalog.split_name("EN - (2012)")["title"], "(2012)")
+        for name in ("XXX - Film (2020)", "SC - Film", "4K -SC- Film", "Film", "", None):
+            self.assertIsNone(tvapp_catalog.split_name(name), name)
+
+    def test_regular_copy_first_with_the_4k_one_beside_it(self):
+        found, = tvapp_catalog.find(self.path, [want("Klaus", 2019, service="netflix")], {})
+        self.assertEqual(found, {"id": "2", "is_4k": False, "id_4k": "3", "picked": False})
+
+    def test_only_a_4k_copy(self):
+        found, = tvapp_catalog.find(self.path, [want("Severance", 2022, "series", "apple", ["US"])], {})
+        self.assertEqual(found, {"id": "20", "is_4k": True, "id_4k": None, "picked": False})
+
+    def test_a_copy_already_in_the_library_wins(self):
+        found, = tvapp_catalog.find(self.path, [want("Klaus", 2019, service="netflix")], {"movie": {3}})
+        self.assertEqual((found["id"], found["picked"]), ("3", True))
+        self.assertEqual(self.ids(want("Klaus", 2019), picked={"series": {3}}), ["2"])
+
+    def test_the_year_tells_remakes_apart(self):
+        self.assertEqual(self.ids(want("Dune", 2021), want("Dune", 1984), want("Dune", 2022), want("Dune", 2000)),
+                         ["11", "10", "11", None])
+
+    def test_a_name_without_a_year(self):
+        self.assertEqual(self.ids(want("Dune", 2024, "series", "max")), ["13"])
+        self.assertEqual(self.ids(want("Ghosts", 2021, "series", countries=["US"]),
+                                  want("Ghosts", 2019, "series", countries=["GB"])), ["22", "21"])
+
+    def test_ranks_spelling_and_numbers(self):
+        self.assertEqual(self.ids(want("Heat", 1995), want("10 Things I Hate About You", 1999), want("12 Angry Men", 1957),
+                                  want("Pok\u00e9mon: Let\u2019s Go!", 2020, "series")), ["30", "31", "32", "40"])
+
+    def test_other_alphabets_and_empty_titles_match_nothing_else(self):
+        self.assertEqual(self.ids(want("\u6771\u4eac"), want("!!!")), [None, None])
+
+    def test_the_endpoint_answers_in_order_without_addresses(self):
+        async def cache(_db, _item):
+            return SimpleNamespace(db_path=self.path)
+
+        provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
+        for target, name, value in (
+            (tvapp_routes.library_routes, "picks_path", lambda: os.path.join(self.dir.name, "picks.db")),
+            (tvapp_routes, "streaming_provider", lambda _db: provider), (tvapp_routes.xtream, "get_xtream_cache", cache),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        app = FastAPI()
+        app.include_router(tvapp_routes.router)
+        app.dependency_overrides[get_db] = lambda: None
+        client = TestClient(app)
+        reply = client.post("/api/tv/find", json={"titles": [
+            {"kind": "movie", "title": "Nothing"}, {"kind": "movie", "title": "Heat", "year": 1995, "service": "unheard of"}]})
+        self.assertEqual(reply.json(), {"found": [None, {"id": "30", "is_4k": False, "id_4k": None, "picked": False}]})
+        self.assertEqual(client.post("/api/tv/find", json={"titles": [{"kind": "live", "title": "x"}]}).status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()

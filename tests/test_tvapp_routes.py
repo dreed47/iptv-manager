@@ -94,7 +94,16 @@ class TvMoviesTest(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.picks = os.path.join(self.dir.name, "library_picks.db")
-        self.row = {"stream_type": "movie", "tvg_id": "55", "item_id": 7, "logo": "http://pictures.test/logo.jpg"}
+        self.rows = {
+            number: {"stream_id": number, "stream_type": kind, "name": name, "tvg_id": "55", "item_id": 7,
+                     "logo": "http://pictures.test/logo.jpg"}
+            for number, kind, name in (
+                (71, "movie", "EN - The Swimmers (1989)"), (72, "movie", "4K-SC - Aardvark  (1992)"),
+                (73, "series", "EN - A Show (2001)"), (74, "movie", "SC - Other Provider (2001)"),
+                (75, "movie", "4K-A+ - The Lodge (2024) (US)"), (76, "movie", "XXX - Not for the TV (2020)"),
+                (77, "movie", "No tag at all (2020)"),
+            )
+        }
         self.info, self.asked, self.played = self.INFO, [], []
 
         async def cache(_db, _item):
@@ -113,7 +122,7 @@ class TvMoviesTest(unittest.TestCase):
             (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
             (tvapp_routes, "streaming_provider", lambda _db: provider),
             (tvapp_routes.xtream, "get_xtream_cache", cache),
-            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, _number: self.row),
+            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, number: self.rows.get(number)),
             (tvapp_routes.xtream, "_fetch_vod_info", fetch),
             (tvapp_routes.xtream, "play_movie", play),
         ):
@@ -157,11 +166,28 @@ class TvMoviesTest(unittest.TestCase):
         self.info = None
         self.assertEqual(self.client.get("/api/tv/movies/71").status_code, 502)
 
-    def test_only_picked_movies_play(self):
-        self.assertEqual(self.client.get("/api/tv/movies/71/stream").status_code, 200)
-        for number in ("73", "74", "99", "abc"):
-            self.assertEqual(self.client.get(f"/api/tv/movies/{number}/stream").status_code, 404, number)
-        self.assertEqual(self.played, [(71, 7)])
+    def test_plays_picked_movies_and_english_ones_only(self):
+        for number in ("71", "72", "75"):
+            self.assertEqual(self.client.get(f"/api/tv/movies/{number}/stream").status_code, 200, number)
+        for number in ("73", "74", "76", "77", "99", "abc", "071", "1" * 13, "\u0661"):
+            for path in ("", "/stream"):
+                self.assertEqual(self.client.get(f"/api/tv/movies/{number}{path}").status_code, 404, number)
+            self.assertEqual(self.client.put(f"/api/tv/movies/{number}/picked").status_code, 404, number)
+        self.assertEqual(self.played, [(71, 7), (72, 7), (75, 7)])
+
+    def test_details_of_a_movie_that_is_not_picked(self):
+        movie = self.client.get("/api/tv/movies/75").json()
+        self.assertEqual((movie["title"], movie["year"], movie["is_4k"], movie["picked"]), ("The Lodge", "2024", True, False))
+        self.assertTrue(self.client.get("/api/tv/movies/71").json()["picked"])
+
+    def test_adding_a_movie_picks_it_once_with_its_full_name(self):
+        for _ in range(2):
+            self.assertEqual(self.client.put("/api/tv/movies/75/picked").status_code, 200)
+        con = tvapp_routes.library_picks.connect(self.picks)
+        self.addCleanup(con.close)
+        self.assertEqual([tuple(r) for r in con.execute("SELECT provider_id, stream_type, name FROM picks WHERE stream_id = 75")],
+                         [(7, "movie", "4K-A+ - The Lodge (2024) (US)")])
+        self.assertTrue(self.client.get("/api/tv/movies/75").json()["picked"])
 
     def engine(self, *viewers):
         stopped = []
@@ -218,6 +244,13 @@ class TvSeriesTest(unittest.TestCase):
             self.played.append((number, url))
             return JSONResponse({}, status_code=self.status)
 
+        rows = {
+            number: {"stream_id": number, "stream_type": kind, "name": name, "logo": ""}
+            for number, kind, name in (
+                (81, "series", "EN - Andor (2022)"), (82, "movie", "EN - A Film (2001)"), (83, "series", "SC - Other (2001)"),
+                (84, "series", "A+ - Severance (2022)"),
+            )
+        }
         provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
         for target, name, value in (
             (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
@@ -225,7 +258,7 @@ class TvSeriesTest(unittest.TestCase):
             (tvapp_routes, "_series_episodes", {}),
             (tvapp_routes.xtream, "_episode_cache", self.urls),
             (tvapp_routes.xtream, "get_xtream_cache", cache),
-            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, _number: {"stream_type": "series", "logo": ""}),
+            (tvapp_routes.xtream, "_catalog_lookup", lambda _path, number: rows.get(number)),
             (tvapp_routes.xtream, "_fetch_series_info_from_row", fetch),
             (tvapp_routes.xtream, "play_episode", play),
         ):
@@ -277,13 +310,22 @@ class TvSeriesTest(unittest.TestCase):
         self.seasons = {}
         self.assertEqual(self.client.get("/api/tv/series/81").status_code, 502)
 
-    def test_plays_only_episodes_of_a_picked_series(self):
+    def test_plays_only_episodes_of_that_series(self):
         self.assertEqual(self.play(81, "7000000002"), 200)
         self.assertEqual(self.played, [(7000000002, "http://provider.test/series/person/secret/7000000002")])
         self.urls[7000000099] = "http://provider.test/another-series"
         for series, episode in ((81, "7000000099"), (81, "abc"), (82, "7000000002"), (83, "7000000002"), ("x", "7000000002")):
             self.assertEqual(self.play(series, episode), 404, (series, episode))
         self.assertEqual(len(self.played), 1)
+
+    def test_a_series_that_is_not_picked_plays_and_can_be_added(self):
+        series = self.client.get("/api/tv/series/84").json()
+        self.assertEqual((series["title"], series["picked"], len(series["episodes"])), ("Severance", False, 4))
+        self.assertEqual(self.play(84, "7000000002"), 200)
+        self.assertEqual(self.client.put("/api/tv/series/84/picked").status_code, 200)
+        self.assertEqual({s["id"] for s in self.client.get("/api/tv/series").json()["series"]}, {"81", "84"})
+        for number in ("82", "83"):
+            self.assertEqual(self.client.put(f"/api/tv/series/{number}/picked").status_code, 404)
 
     def test_skipping_around_does_not_ask_the_provider_again(self):
         self.play(81, "7000000002")
