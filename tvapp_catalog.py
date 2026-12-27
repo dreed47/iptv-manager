@@ -1,8 +1,8 @@
-"""Finds titles from outside lists, such as "popular on Netflix", in the provider's catalog.
+"""Finds titles in the provider's catalog: ones from outside lists, such as "popular on Netflix", or by a few words.
 
 Catalog names carry a tag for where a copy comes from: "NF - Klaus (2019)", "4K-A+ - Severance (2022) (US)",
 "EN-TOP - 10. Heat (1995)". Copies tagged with a streaming service are the English ones. One tag is adult films,
-so nothing outside these lists is ever offered to the TV app.
+so nothing outside the tags below is ever offered to the TV app.
 """
 import re
 import sqlite3
@@ -103,3 +103,76 @@ def find(db_path: str, wanted: list[dict], picked: dict[str, set[int]], language
                 SERVICE_TAGS.get(want.get("service") or "", ""), picked.get(want["kind"], set()))
         for want in wanted
     ]
+
+
+def _groups(copies: list[dict]) -> list[list[dict]]:
+    """Copies of one title, split by year. A copy without a year goes with the others when they agree on one."""
+    years: dict[str, list[dict]] = {}
+    undated: dict[str | None, list[dict]] = {}
+    for copy in copies:
+        if copy["year"]:
+            years.setdefault(copy["year"], []).append(copy)
+        else:
+            undated.setdefault(copy["country"], []).append(copy)
+    if len(years) == 1 and len(undated) <= 1:
+        return [next(iter(years.values())) + [c for group in undated.values() for c in group]]
+    if not years and None in undated and len(undated) == 2:
+        return [[c for group in undated.values() for c in group]]
+    return [*years.values(), *undated.values()]
+
+
+# Reading every name takes a second or two, so the last list is kept: {(db_path, kind, language): (stamp, titles)}
+_read: dict[tuple, tuple] = {}
+
+
+def _titles(db_path: str, kind: str, language: str, stamp: tuple | None) -> list[tuple[str, dict]]:
+    """Every (plain title, copy) in a language. `stamp` names the state of the catalog; without one nothing is kept."""
+    place = (db_path, kind, language)
+    kept = _read.get(place)
+    if stamp and kept and kept[0] == stamp:
+        return kept[1]
+    titles = []
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        for number, name, logo in con.execute("SELECT stream_id, name, logo FROM streams WHERE stream_type = ?", (kind,)):
+            parts = split_name(name) if language_of(name) == language else None
+            if parts:
+                titles.append((plain(parts["title"]), {"id": number, "logo": logo, **parts}))
+    finally:
+        con.close()
+    if stamp:
+        for old in [other for other in list(_read) if other[1] == kind]:
+            _read.pop(old, None)
+        _read[place] = (stamp, titles)
+    return titles
+
+
+def search(db_path: str, text: str, kind: str, picked: set[int], language: str = "en", limit: int = 60,
+           stamp: tuple | None = None) -> list[dict]:
+    """Titles with a word starting with each word typed, best match first. Copies of one title become one entry."""
+    typed = plain(text)
+    words = [" " + word for word in typed.split()]
+    if not words:
+        return []
+    titles: dict[str, list[dict]] = {}
+    for key, copy in _titles(db_path, kind, language, stamp):
+        if all(word in " " + key for word in words):
+            titles.setdefault(key, []).append(copy)
+    found = []
+    for key, copies in titles.items():
+        for group in _groups(copies):
+            best = min(group, key=lambda c: (c["id"] not in picked, c["is_4k"], not c["year"], c["tag"].endswith("TOP"), c["id"]))
+            sharp = next((c["id"] for c in sorted(group, key=lambda c: c["id"]) if c["is_4k"]), None)
+            year = best["year"] or next((c["year"] for c in group if c["year"]), None)
+            found.append(((key != typed, not key.startswith(typed), best["id"] not in picked, -int(year or 0), key, best["id"]), {
+                "id": str(best["id"]),
+                "title": best["title"],
+                "year": year,
+                "country": best["country"],
+                "is_4k": best["is_4k"],
+                "id_4k": str(sharp) if sharp and not best["is_4k"] else None,
+                "picked": best["id"] in picked,
+                "logo": best["logo"] or next((c["logo"] for c in group if c["logo"]), None),
+            }))
+    found.sort(key=lambda entry: entry[0])
+    return [entry for _, entry in found[:limit]]

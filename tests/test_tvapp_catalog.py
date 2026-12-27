@@ -34,8 +34,8 @@ class CatalogTest(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.path = os.path.join(self.dir.name, "catalog_7.db")
         con = sqlite3.connect(self.path)
-        con.execute("CREATE TABLE streams (stream_id INTEGER, name TEXT, stream_type TEXT)")
-        con.executemany("INSERT INTO streams VALUES (?, ?, ?)", CATALOG)
+        con.execute("CREATE TABLE streams (stream_id INTEGER, name TEXT, stream_type TEXT, logo TEXT)")
+        con.executemany("INSERT INTO streams (stream_id, name, stream_type) VALUES (?, ?, ?)", CATALOG)
         con.commit()
         con.close()
 
@@ -89,9 +89,41 @@ class CatalogTest(unittest.TestCase):
     def test_other_alphabets_and_empty_titles_match_nothing_else(self):
         self.assertEqual(self.ids(want("\u6771\u4eac"), want("!!!")), [None, None])
 
+    def search(self, text, kind="movie", picked=(), **more):
+        return [(t["id"], t["id_4k"], t["year"]) for t in tvapp_catalog.search(self.path, text, kind, set(picked), **more)]
+
+    def test_search_joins_copies_and_leaves_out_other_tags(self):
+        self.assertEqual(self.search("klaus"), [("2", "3", "2019")])
+        self.assertEqual(self.search("klaus", picked=[3]), [("3", None, "2019")])
+        self.assertEqual(self.search("klaus", language="es"), [("33", "34", "2019")])
+
+    def test_search_keeps_different_titles_apart(self):
+        self.assertEqual(self.search("Dune"), [("11", None, "2021"), ("10", None, "1984"), ("12", None, None)])
+        self.assertEqual([t["country"] for t in tvapp_catalog.search(self.path, "ghosts", "series", set())], ["GB", "US"])
+
+    def test_search_takes_the_start_of_each_word_best_match_first(self):
+        self.assertEqual(self.search("ang men"), [("32", None, "1957")])
+        self.assertEqual([i for i, _, _ in self.search("1")], ["31", "32"])
+        self.assertEqual(self.search("POK\u00e9mon", "series"), [("40", None, "2020")])
+        for nothing in ("aus", "!!!", "heat dune"):
+            self.assertEqual(self.search(nothing), [])
+        self.assertEqual(len(self.search("d", limit=1)), 1)
+
+    def test_search_reads_the_catalog_again_only_when_it_changed(self):
+        def ids(stamp):
+            return [t["id"] for t in tvapp_catalog.search(self.path, "klaus", "movie", set(), stamp=stamp)]
+
+        self.assertEqual(ids(("a",)), ["2"])
+        con = sqlite3.connect(self.path)
+        con.execute("DELETE FROM streams")
+        con.commit()
+        con.close()
+        self.assertEqual(ids(("a",)), ["2"])
+        self.assertEqual(ids(("b",)), [])
+
     def test_the_endpoint_answers_in_order_without_addresses(self):
         async def cache(_db, _item):
-            return SimpleNamespace(db_path=self.path)
+            return SimpleNamespace(db_path=self.path, fingerprint=(("playlist", 1.0, 2),))
 
         provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
         for target, name, value in (
@@ -110,6 +142,14 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(reply.json(), {"found": [None, {"id": "30", "is_4k": False, "id_4k": None, "picked": False}]})
         spanish = client.post("/api/tv/find", json={"titles": [{"kind": "movie", "title": "Heat"}], "language": "es"})
         self.assertEqual(spanish.json()["found"][0]["id"], "35")
+        con = sqlite3.connect(self.path)
+        con.execute("UPDATE streams SET logo = 'http://provider.test/person/secret/x.jpg' WHERE stream_id = 30")
+        con.commit()
+        con.close()
+        self.assertEqual(client.get("/api/tv/search?kind=movie&q=heat").json(), {"found": [
+            {"id": "30", "title": "Heat", "year": "1995", "country": None, "is_4k": False, "id_4k": None,
+             "picked": False, "poster": ""}]})
+        self.assertEqual(client.get("/api/tv/search?kind=live&q=heat").status_code, 422)
         self.assertEqual(client.post("/api/tv/find", json={"titles": [], "language": "xx"}).status_code, 422)
         self.assertEqual(client.post("/api/tv/find", json={"titles": [{"kind": "live", "title": "x"}]}).status_code, 422)
 

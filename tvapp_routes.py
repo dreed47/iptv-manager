@@ -6,7 +6,7 @@ such a channel by name and play it. Both use the live streaming provider and its
 limit, exactly like /auto/v{n}.
 
 The movie and series lists hold what is picked on the Library page. Other titles can be looked up with
-/find and played by number, but only ones tagged with a language it offers (see tvapp_catalog). None of these take
+/find or /search and played by number, but only ones tagged with a language it offers (see tvapp_catalog). None of these take
 the provider connection from someone watching live. No reply includes provider addresses or logins.
 """
 import asyncio
@@ -231,6 +231,28 @@ async def find_titles(body: Search, db: Session = Depends(get_db)):
         return tvapp_catalog.find(cache.db_path, [w.model_dump() for w in body.titles], have, body.language)
 
     return {"found": await asyncio.to_thread(look)}
+
+
+@router.get("/search")
+async def search_titles(
+    kind: Literal["movie", "series"],
+    q: str = Query(min_length=2, max_length=100),
+    language: Literal[tuple(tvapp_catalog.TAGS)] = "en",
+    db: Session = Depends(get_db),
+):
+    """Everything the provider has whose title fits the words typed, not only what is picked."""
+    provider = streaming_provider(db)
+    cache = await xtream.get_xtream_cache(db, provider)
+
+    def look():
+        have = {int(p["id"]) for p in picked(provider.id, kind)}
+        return tvapp_catalog.search(cache.db_path, q, kind, have, language, stamp=cache.fingerprint)
+
+    private = [provider.username, provider.user_pass]
+    return {"found": [
+        {**{k: v for k, v in title.items() if k != "logo"}, "poster": _picture(title["logo"], private)}
+        for title in await asyncio.to_thread(look)
+    ]}
 
 
 async def _add(db: Session, number: str, kind: str) -> dict:
