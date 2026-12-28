@@ -257,10 +257,23 @@ Only the ones the user has. Use the LAN address, not `localhost`.
 
 ## Step 8: Movies and series (optional)
 
+Explain the library first, because it's easy to misread. The provider may have thousands of
+titles. The library is the short list that the user picks from them, shared by the whole house.
+Picking a title doesn't download it. What it's for depends on the player:
+
+- **Jellyfin** shows only the library, after **Refresh** and a Jellyfin scan.
+- **IPTV Me** searches and plays everything the provider has, without picks. The library fills its
+  **Movies** and **Series** pages. It doesn't need **Refresh**.
+- **Plex** gets live TV only. It can't play the library's `.strm` files, so don't promise movies there.
+- **TiviMate and similar** show everything the provider has, and don't use the library.
+
 Titles are picked one by one on `$BASE/library`, which works well on a phone. Show the user the
-page and pick one title together, then press **Refresh**. That writes small `.strm` files into the
-`library/` folder. For Jellyfin, let it read that folder, and add the movie and TV folders in it as
-libraries: see [README.md](README.md#movies-and-series-picker). IPTV Me needs only the picks. Offer to turn on the nightly refresh on that page.
+page and pick one title together.
+
+For Jellyfin, press **Refresh**, which writes the files into the `library/` folder. Let Jellyfin
+read that folder, add `library/Movies` and `library/TV` as libraries, and scan them: see
+[README.md](README.md#show-your-library-in-jellyfin). Offer to turn on the nightly refresh on that
+page.
 
 ## Finish
 

@@ -262,7 +262,7 @@ async def search_titles(
 
 
 async def _add(db: Session, number: str, kind: str) -> dict:
-    """Pick a title, as Add does on the Library page. Jellyfin and Plex get it at the next Refresh there."""
+    """Pick a title, as Add does on the Library page. Jellyfin gets it at the next Refresh there."""
     provider = streaming_provider(db)
     title, row = await _title(db, provider, number, kind)
 

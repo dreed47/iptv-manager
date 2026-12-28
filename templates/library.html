@@ -106,10 +106,10 @@
 
 <div class="page-header">
   <h1>Movies and series</h1>
-  <p>Pick titles for Jellyfin and the IPTV Me TV app. Live TV is not changed.</p>
+  <p>Pick titles for your shared library. Jellyfin shows only these. IPTV Me can also search everything your provider has.</p>
 </div>
 
-{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin picks them up in a few seconds, and the TV app looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
+{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin shows them after it scans its library, and IPTV Me looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
 {% if scheduled %}<div class="flash flash-success">Nightly refresh schedule saved.</div>{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 

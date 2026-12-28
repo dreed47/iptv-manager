@@ -23,7 +23,7 @@ The provider, channels, movies and addresses in these pictures are made up.
 - **Full M3U Browser** — Browse and preview every channel in the raw (unfiltered) playlist before committing to a filter. Includes provider/category filtering, copy-to-clipboard, and an in-browser stream player for each channel.
 - **Filtered Channel Viewer** — Browse your filtered channel lineup with the same provider/category drill-down and per-row stream playback.
 - **EPG / Guide Data** — Fetches and name-matches guide data automatically; generates a standards-compliant XMLTV file with channel numbers. Unmatched channels receive placeholder "No Guide Data" entries so they remain streamable. EPG rebuilds automatically after each filter save.
-- **Movies and series** — Pick titles on the Movies and series page. Add and Remove save the list. Search supports fuzzy matches for misspellings and covers one language, English until you choose another next to the search box. Refresh writes only that list into Jellyfin movie and TV folders, deletes files for titles you removed, and triggers a Jellyfin scan. It does not change the live tuner. Optional nightly auto-refresh runs movies + series for all enabled providers at a configurable time.
+- **Movies and series** — Pick titles from everything your provider has, and build a small library for Jellyfin and the IPTV Me TV app. It does not change live TV. See [How movies and series work](#how-movies-and-series-work).
 - **Channel logos** — Drop `15.jpg` in `logos/`, or replace it on the Logos page. The stream address stays the same. Saving a picture updates the guide file and the Jellyfin channel. Reload the channel list.
 - **Channel Number Preservation** — `tvg-chno` values from your provider are passed through to the HDHomeRun lineup and EPG so Plex shows the correct channel numbers.
 - **HDHomeRun Emulation** — Appears as an HDHomeRun tuner on your network; Plex, Jellyfin, and Emby discover it automatically or via manual IP entry.
@@ -113,16 +113,50 @@ Channel numbers flow through the entire stack so what you see in your IPTV app m
 - **Deduplication** — When the same channel appears in multiple configs, explicit-numbered entries win. If neither has an explicit number, the first occurrence is kept.
 - **EPG ordering** — The generated `/epg.xml` sorts channels by channel number, and each `<channel>` element carries both a numbered `<display-name>` and an `<lcn>` element so the guide grid appears in channel-number order.
 
-## Movies and series picker
+## How movies and series work
 
-Use `/library` for curated VOD/series imports into Jellyfin libraries.
+Your provider may have thousands of movies and series. Your **library** is the short list that you
+pick from them on the **Movies and series** page (`/library`). Everyone in the house shares it.
+
+Picking a title doesn't download it. It still plays from your provider, and uses one of your
+streams while you watch.
+
+| Where you watch | What you see | What you need to do |
+| --- | --- | --- |
+| Jellyfin | Only your library | Pick a title, press **Refresh**, and let Jellyfin scan its folders |
+| IPTV Me | Your library on its **Movies** and **Series** pages. Its search also finds and plays everything else your provider has in your language, except adult titles | Nothing to search and play. Pick a title to list it on those pages, no **Refresh** needed |
+| Plex | Live TV only. Plex can't play the `.strm` files that the library uses | Nothing |
+| TiviMate and similar apps | Everything your provider has | Nothing. These apps don't use the library |
+
+So if you watch only in IPTV Me, the library is optional: a shared shelf of titles you want to
+find quickly. If you use Jellyfin, the library is how titles get there.
+
+You can also add or remove a library title in IPTV Me, on the page of the title. That changes the
+same list. A **watchlist** in IPTV Me is something else: it belongs to one profile, and never
+changes the library or Jellyfin.
+
+### Show your library in Jellyfin
+
+**Refresh** writes a small `.strm` file for each movie and episode, which holds the address to play.
+
+1. Let Jellyfin read the `library/` folder of IPTV Manager. If Jellyfin runs on another computer,
+   share or copy the folder.
+2. In Jellyfin, add `library/Movies` as a movie library and `library/TV` as a show library.
+3. Pick titles in IPTV Manager and press **Refresh**.
+4. Scan the libraries in Jellyfin, or wait for its scheduled scan.
+
+New episodes and removed titles reach Jellyfin at the next **Refresh**. Turn on the nightly
+schedule to do that by itself. Each `.strm` file contains the player login of IPTV Manager, so don't
+share the files outside your home.
+
+### The Movies and series page
 
 - **Selected list first** — The page opens on your selected Movies or Series list.
 - **Search + language filter** — Search is fuzzy (typo-tolerant) and covers the language chosen on the page, which is remembered. English is the default and includes copies tagged with a streaming service, such as `NF`. Adult titles (`XXX`) are never found.
 - **Search results visibility** — Results render directly under the search controls and use a highlighted results card for quick scanning.
 - **Add / Remove** — Saves picks immediately; no files are written yet.
 - **Refresh feedback** — Pressing Refresh shows an in-progress status message and disables the button to prevent duplicate submits.
-- **Refresh** — Rebuilds `.strm` files only for the selected list, removes stale `.strm` files for titles no longer selected, writes a `.refresh` stamp, and triggers Jellyfin to scan. The iptv-me TV app reads the stamp and looks for new episodes too.
+- **Refresh** — Rebuilds `.strm` files only for the selected list, removes stale `.strm` files for titles no longer selected, and writes a `.refresh` stamp. It doesn't tell Jellyfin to scan. IPTV Me reads the stamp and looks for new episodes too.
 - **Nightly schedule** — Optional nightly refresh with configurable time (24-hour clock). The schedule is in a collapsible section on `/library`; when enabled it refreshes movies and series picks for all enabled providers.
 - **Per-provider picks** — The selected list is stored separately for each provider ID.
 
