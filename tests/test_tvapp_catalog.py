@@ -119,6 +119,22 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(tvapp_catalog._slips("marshalls", "marshal"), 2)
         self.assertIsNone(tvapp_catalog._slips("marshalls", "martians"))
 
+    def test_search_forgives_small_words_and_one_wrong_word(self):
+        con = sqlite3.connect(self.path)
+        con.executemany("INSERT INTO streams (stream_id, name, stream_type) VALUES (?, ?, 'series')", (
+            (60, "EN - Annie & Mary's Big House (2024)"), (61, "EN - Annie (2020)"), (62, "EN - Super-Girl (2015)"), (63, "EN - The Yard"),
+        ))
+        con.commit()
+        con.close()
+        for typed in ("Annie & Mary", "annie and marys big", "Annie Mary", "ann and mary", "Annie Mary's the house", "Annie and Mary s Big",
+                      "Annei and Mary's big", "Anna and Mary's big", "Mary's first big house"):
+            self.assertEqual([i for i, _, _ in self.search(typed, "series")], ["60"], typed)
+        self.assertEqual([i for i, _, _ in self.search("supergirl", "series")], ["62"])
+        self.assertEqual([i for i, _, _ in self.search("a yard", "series")], ["63"])
+        self.assertEqual([i for i, _, _ in self.search("the", "series")], ["63"])
+        for nothing in ("Mary's cat", "one two three", "annie dog cat"):
+            self.assertEqual(self.search(nothing, "series"), [], nothing)
+
     def test_search_reads_the_catalog_again_only_when_it_changed(self):
         def ids(stamp):
             return [t["id"] for t in tvapp_catalog.search(self.path, "klaus", "movie", set(), stamp=stamp)]

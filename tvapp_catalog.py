@@ -18,6 +18,10 @@ TAGS = {"en": frozenset(_HD + _4K)} | {
 }
 _LANGUAGE_OF = {tag: code for code, tags in TAGS.items() for tag in tags}
 
+# Words people leave out or add without noticing. The "s" is from "Mandy s", typed without the apostrophe.
+_SMALL_WORDS = frozenset(("a", "an", "and", "of", "s", "the"))
+_TOGETHER = 5                           # letters, before words typed as one count as the same
+
 _TAG = re.compile(r"\s*([A-Z0-9+-]{1,12})\s+-\s*")
 _RANK = re.compile(r"^\d{1,3}\.\s+(?=\S)")
 _COUNTRY = re.compile(r"\s*\(([A-Z]{2})\)\s*$")
@@ -165,34 +169,55 @@ def _slips(typed: str, word: str) -> int | None:
     return row[-1] if row[-1] <= most else None
 
 
-def _nearly(typed: str, titles: list[tuple[str, dict]]) -> dict[str, int]:
-    """Plain titles that fit when a few letters are wrong: {title: how many}."""
-    keys = {key for key, _ in titles}
+def _nearly(typed: list[str], keys: set[str]) -> dict[str, int]:
+    """Plain titles that fit when a few letters are wrong: {title: how many}.
+
+    When none does, and at least three words were typed, one of the words may be another one altogether.
+    """
     every = {word for key in keys for word in key.split()}
-    fits: dict[str, int] = dict.fromkeys(keys, 0)
-    for wanted in typed.split():
+    fits: dict[str, tuple[int, int]] = dict.fromkeys(keys, (0, 0))      # words that don't fit, wrong letters
+    spare = int(len(typed) >= 3)
+    for wanted in typed:
         near = {word: slips for word in every if (slips := _slips(wanted, word)) is not None}
         left = {}
-        for key, so_far in fits.items():
+        for key, (missed, so_far) in fits.items():
             slips = [near[word] for word in key.split() if word in near]
             if slips:
-                left[key] = so_far + min(slips)
+                left[key] = (missed, so_far + min(slips))
+            elif missed < spare:
+                left[key] = (missed + 1, so_far)
         fits = left
-    return fits
+    fewest = min((missed for missed, _ in fits.values()), default=0)
+    return {key: slips for key, (missed, slips) in fits.items() if missed == fewest}
+
+
+def _fitting(typed: str, keys: set[str]) -> dict[str, int]:
+    """Plain titles for the words typed, and how wrong each one is. Each try is more forgiving, and only follows when the last found nothing."""
+    words = typed.split()
+    if fits := {key: 0 for key in keys if all(" " + word in " " + key for word in words)}:
+        return fits
+    telling = [word for word in words if word not in _SMALL_WORDS] or words
+    together = typed.replace(" ", "")
+    if fits := {
+        key: 0 for key in keys
+        if all(" " + word in " " + key for word in telling)
+        or len(together) >= _TOGETHER and key.replace(" ", "").startswith(together)     # "spiderman" is "Spider-Man"
+    }:
+        return fits
+    return _nearly(telling, keys)
 
 
 def search(db_path: str, text: str, kind: str, picked: set[int], language: str = "en", limit: int = 60,
            stamp: tuple | None = None) -> list[dict]:
     """Titles with a word starting with each word typed, best match first. Copies of one title become one entry.
 
-    When nothing fits, titles that fit with a few wrong letters are found instead.
+    When nothing fits, the small words no longer count, and after that a few letters may be wrong.
     """
     typed = plain(text)
-    words = [" " + word for word in typed.split()]
-    if not words:
+    if not typed:
         return []
     every = _titles(db_path, kind, language, stamp)
-    fits = {key: 0 for key, _ in every if all(word in " " + key for word in words)} or _nearly(typed, every)
+    fits = _fitting(typed, {key for key, _ in every})
     titles: dict[str, list[dict]] = {}
     for key, copy in every:
         if key in fits:
