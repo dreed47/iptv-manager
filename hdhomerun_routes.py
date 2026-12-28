@@ -242,6 +242,17 @@ def register_extra_channels(url_map: dict, name_map: dict | None = None, item_id
 def get_advertised_base_url() -> str:
     return config.ADVERTISED_BASE_URL
 
+def swap_channel_urls(item_id: int, swap) -> None:
+    """Pass one provider's channel addresses through `swap`, after its login changed."""
+    global _channel_source_urls, _source_url_to_guide
+    with _channel_source_urls_lock:
+        _channel_source_urls = {
+            guide: swap(url) if _channel_item_id.get(guide) in (None, item_id) else url
+            for guide, url in _channel_source_urls.items()
+        }
+        _source_url_to_guide = {url: guide for guide, url in _channel_source_urls.items()}
+
+
 def load_channel_lineup(db: Session = Depends(get_db)) -> list:
     """Load channels from the global hdhr_filtered_playlist.m3u with de-duplication and explicit numbering preference."""
     channels = []

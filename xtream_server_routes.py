@@ -190,6 +190,15 @@ _UPSTREAM_HEADERS = {
 }
 
 
+def swap_cached_urls(item_id: int, swap) -> None:
+    """Pass the addresses held in memory through `swap`, after a provider's login changed."""
+    invalidate_xtream_cache(item_id)
+    for lock, urls in ((_episode_cache_lock, _episode_cache), (_vod_url_cache_lock, _vod_url_cache)):
+        with lock:
+            for key, url in urls.items():
+                urls[key] = swap(url)
+
+
 # ---------------------------------------------------------------------------
 # M3U parsing helpers
 # ---------------------------------------------------------------------------

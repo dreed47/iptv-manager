@@ -17,6 +17,7 @@ import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
 from m3u_service import do_fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
 import m3u_browser_index
+import provider_login
 from redact import redact
 
 # Configure logging
@@ -173,6 +174,21 @@ async def settings_page(db: Session = Depends(get_db)):
     return RedirectResponse(url="/providers", status_code=302)
 
 
+async def _save_provider(db: Session, item_id: int, **fields) -> tuple:
+    """Save a provider and move its saved lists to a changed login. Returns (item, lists_ok)."""
+    item = db.query(Item).filter(Item.id == item_id).first()
+    old = provider_login.Login.of(item) if item else None
+    result = update_item(db, item_id, **fields)
+    if not result or not old:
+        return result, True
+    new = provider_login.Login.of(result)
+    # The lists can be 100 MB or more, so this stays off the event loop.
+    return result, await asyncio.to_thread(provider_login.apply_change, item_id, old, new)
+
+
+_LISTS_FAILED = "Provider+saved,+but+its+channel+lists+still+hold+the+old+login.+Fetch+the+playlist+and+rebuild+the+HDHomeRun+list."
+
+
 @router.post("/settings", response_class=RedirectResponse)
 async def handle_settings_form(
     request: Request,
@@ -185,12 +201,15 @@ async def handle_settings_form(
     db: Session = Depends(get_db),
 ):
     existing = db.query(Item).first()
+    lists_ok = True
     if existing:
-        result = update_item(db, existing.id, name=name, server_url=server_url, username=username, user_pass=user_pass, m3u_refresh_hours=m3u_refresh_hours, max_sessions=max_sessions)
+        result, lists_ok = await _save_provider(db, existing.id, name=name, server_url=server_url, username=username, user_pass=user_pass, m3u_refresh_hours=m3u_refresh_hours, max_sessions=max_sessions)
     else:
         result = create_item(db, name, server_url, username, user_pass, None, None, None, m3u_refresh_hours=m3u_refresh_hours, max_sessions=max_sessions)
     if not result:
         return RedirectResponse(url="/providers?error=Failed+to+save+provider", status_code=303)
+    if not lists_ok:
+        return RedirectResponse(url=f"/providers/{result.id}?error={_LISTS_FAILED}", status_code=303)
     return RedirectResponse(url=f"/providers/{result.id}?success=Provider+saved+successfully", status_code=303)
 
 async def _test_provider_connection(item, db):
@@ -1507,7 +1526,7 @@ async def provider_save(
             url=f"/providers/{item_id}?error=These+proxy+credentials+are+already+used+by+'{conflict.name}'",
             status_code=303,
         )
-    result = update_item(
+    result, lists_ok = await _save_provider(
         db, item_id,
         name=name, slug=slug, server_url=server_url,
         username=username, user_pass=user_pass,
@@ -1518,6 +1537,8 @@ async def provider_save(
     )
     if not result:
         return RedirectResponse(url=f"/providers/{item_id}?error=Failed+to+save+provider", status_code=303)
+    if not lists_ok:
+        return RedirectResponse(url=f"/providers/{item_id}?error={_LISTS_FAILED}", status_code=303)
     return RedirectResponse(url=f"/providers/{item_id}?success=Provider+saved+successfully", status_code=303)
 
 

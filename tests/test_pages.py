@@ -24,7 +24,9 @@ TITLES = (
 )
 
 
-class PagesTest(unittest.TestCase):
+class PagesCase(unittest.TestCase):
+    """The app on a temp folder and a temp database, with two providers."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -75,6 +77,8 @@ class PagesTest(unittest.TestCase):
     def names(html):
         return re.findall(r'<div class="poster" data-name="([^"]*)"', html)
 
+
+class PagesTest(PagesCase):
     def test_uses_only_the_temp_folder(self):
         self.assertTrue(library_routes.picks_path().startswith(self.dir))
         self.assertTrue(library_routes.library_dir().startswith(self.dir))
