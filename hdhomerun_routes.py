@@ -18,6 +18,7 @@ import requests
 import subprocess
 import json
 import logos
+import provider_pool
 from typing import Iterator
 
 logger = logging.getLogger(__name__)
@@ -466,8 +467,18 @@ async def stream_channel(channel_number: str, request: Request, cushion: float =
     if config.STREAM_ENGINE == "engine" and not _is_hls_url(source_url):
         with _channel_source_urls_lock:
             channel_name = _channel_names.get(channel_number, channel_number)
+        stream_item_id = session_item_id or (provider.id if provider else 0)
+        pool = await provider_pool.accounts(db, provider) if provider else []
+        try:
+            # Only the TV app sends cushion, and it is one screen. Plex and Jellyfin serve many.
+            choice = provider_pool.choose(pool, source_url, client_ip, one_screen="cushion" in request.query_params)
+        except provider_pool.AllBusy:
+            raise HTTPException(status_code=503, detail="All provider connections in use",
+                                headers={"Retry-After": "10"})
+        if choice:
+            stream_item_id, source_url, max_sessions = choice.account.id, choice.url, choice.engine_limit
         return await output_ts.ts_response(
-            item_id=session_item_id or (provider.id if provider else 0),
+            item_id=stream_item_id,
             url=source_url,
             label=f"ch {channel_number} '{channel_name}'",
             max_sessions=max_sessions,

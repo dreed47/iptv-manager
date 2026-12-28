@@ -3,7 +3,8 @@ from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse,
 from sqlalchemy.orm import Session
 from models import get_db, Item
 from hdhomerun_routes import register_extra_channels, _active_streams, _active_streams_lock, _SESSION_STALE_SECONDS, get_active_stream_count, is_ip_blocked, try_admit_session, KILL_BLOCK_SECONDS, get_provider_session, _is_hls_url
-from streaming import output_ts
+import provider_pool
+from streaming import output_ts, registry
 import asyncio
 import collections
 import config
@@ -1478,12 +1479,18 @@ def _stream_live_direct(source_url: str, channel_name: str, client_ip: str,
             _active_streams.pop(session_id, None)
 
 
-async def _engine_live_response(item_id: int, entry, max_sessions: int, client_ip: str, request: Request):
+async def _engine_live_response(item: Item, entry, client_ip: str, request: Request, db: Session):
+    pool = await provider_pool.accounts(db, item)
+    db.close()
+    try:
+        choice = provider_pool.choose(pool, entry.url, client_ip)
+    except provider_pool.AllBusy:
+        raise HTTPException(status_code=429, detail="All provider connections in use", headers={"Retry-After": "10"})
     return await output_ts.ts_response(
-        item_id=item_id,
-        url=entry.url,
+        item_id=choice.account.id if choice else pool[0].id,
+        url=choice.url if choice else entry.url,
         label=entry.name,
-        max_sessions=max_sessions,
+        max_sessions=choice.engine_limit if choice else pool[0].limit,
         client_ip=client_ip,
         user_agent=request.headers.get("user-agent", "unknown"),
         channel=entry.name,
@@ -1528,8 +1535,7 @@ async def proxy_live_root(
 
     max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
     if config.STREAM_ENGINE == "engine" and not _is_hls_url(entry.url):
-        db.close()
-        return await _engine_live_response(item.id, entry, max_sessions, client_ip, request)
+        return await _engine_live_response(item, entry, client_ip, request, db)
 
     session_id = str(uuid.uuid4())
     admitted, active_count = try_admit_session(client_ip, entry.name, item.id, max_sessions, session_id)
@@ -1603,8 +1609,6 @@ async def proxy_series_root(
                             detail="Stream was terminated — reconnect blocked briefly",
                             headers={"Retry-After": str(KILL_BLOCK_SECONDS)})
 
-    max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
-
     if ext == "m3u8":
         cache = await get_xtream_cache(db, item)
         row = await asyncio.to_thread(_catalog_lookup, cache.db_path, stream_id)
@@ -1623,44 +1627,7 @@ async def proxy_series_root(
                 m3u_lines.append(url)
         return Response("\n".join(m3u_lines) + "\n", media_type="application/vnd.apple.mpegurl")
 
-    session_id = str(uuid.uuid4())
-    admitted, active_count = try_admit_session(client_ip, f"Series:{stream_id}", item.id, max_sessions, session_id)
-    if not admitted:
-        raise HTTPException(status_code=429,
-                            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
-                            headers={"Retry-After": "30"})
-
-    with _episode_cache_lock:
-        upstream_url = _episode_cache.get(stream_id)
-
-    if upstream_url:
-        db.close()
-        return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                    stream_label=f"Series:{stream_id}", item_id=item.id,
-                                    session_id=session_id)
-
-    item_id_guess = stream_id // 1_000_000_000
-    upstream_ep_id = stream_id % 1_000_000_000
-    if item_id_guess == item.id and upstream_ep_id > 0:
-        base = item.server_url.rstrip("/")
-        ep_ext = ext if ext and ext != "m3u8" else "mp4"
-        upstream_url = f"{base}/series/{item.username}/{item.user_pass}/{upstream_ep_id}.{ep_ext}"
-        with _episode_cache_lock:
-            _episode_cache[stream_id] = upstream_url
-        db.close()
-        return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                    stream_label=f"Series:{stream_id}", item_id=item.id,
-                                    session_id=session_id)
-
-    base = item.server_url.rstrip("/")
-    ep_ext = ext if ext and ext not in ("m3u8", "") else "mp4"
-    upstream_url = f"{base}/series/{item.username}/{item.user_pass}/{stream_id}.{ep_ext}"
-    with _episode_cache_lock:
-        _episode_cache[stream_id] = upstream_url
-    db.close()
-    return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                stream_label=f"Series:{stream_id}", item_id=item.id,
-                                session_id=session_id)
+    return await play_episode(stream_id, _episode_address(stream_id, ext, item), request, db, item)
 
 
 @router.get("/{provider_slug}/live/{username}/{password}/{stream_id_ext:path}")
@@ -1695,8 +1662,7 @@ async def proxy_live(
 
     max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
     if config.STREAM_ENGINE == "engine" and not _is_hls_url(entry.url):
-        db.close()
-        return await _engine_live_response(item.id, entry, max_sessions, client_ip, request)
+        return await _engine_live_response(item, entry, client_ip, request, db)
 
     session_id = str(uuid.uuid4())
     admitted, active_count = try_admit_session(client_ip, entry.name, item.id, max_sessions, session_id)
@@ -1827,6 +1793,7 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
     client_ip = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent", "unknown")
     _register_session(session_id, stream_label, client_ip, user_agent, item_id)
+    provider_pool.title_opened(session_id, item_id, client_ip, stream_label)
     status_code = resp.status_code
     first_resp = resp
 
@@ -1873,12 +1840,14 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
             with _active_streams_lock:
                 _active_streams.pop(session_id, None)
             current_resp.close()
+            provider_pool.title_closed(session_id)
 
     def release():
         # Covers a generator that never started, which has no cleanup of its own to run.
         with _active_streams_lock:
             _active_streams.pop(session_id, None)
         first_resp.close()
+        provider_pool.title_closed(session_id)
 
     return _FiniteResponse(
         generate(),
@@ -1889,24 +1858,42 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
     )
 
 
-async def play_movie(stream_id: int, request: Request, db: Session, item: Item):
-    """Stream one catalog movie. Shared by both Xtream addresses and the TV app."""
+async def _play_title(title: str, url: str, request: Request, db: Session, home: Item, one_screen: bool):
+    """Play a movie or episode on the first free account that has it."""
     client_ip = request.client.host if request.client else "unknown"
+    pool = await provider_pool.accounts(db, home)
+    db.close()
+    session_id = str(uuid.uuid4())
+    # Nothing may await from here until the session is admitted, or two viewers could get one connection.
+    try:
+        choice = provider_pool.choose(pool, url, client_ip, title=title, one_screen=one_screen)
+    except provider_pool.AllBusy:
+        choice, admitted = None, False
+    else:
+        account = choice.account if choice else pool[0]
+        # An address the pool doesn't know still counts against its own provider. The TV app makes
+        # room there too, as it always has.
+        engine_limit = choice.engine_limit if choice else account.limit
+        room = registry.make_room(account.id, client_ip, engine_limit) if choice or one_screen else True
+        admitted = room and try_admit_session(client_ip, title, account.id, account.limit, session_id)[0]
+    if not admitted:
+        raise HTTPException(
+            status_code=429, detail="All provider connections in use", headers={"Retry-After": "30"},
+        )
+    return await _proxy_finite_stream(
+        choice.url if choice else url, request, "video/mp4",
+        stream_label=title, item_id=account.id, session_id=session_id,
+    )
+
+
+async def play_movie(stream_id: int, request: Request, db: Session, item: Item, one_screen: bool = False):
+    """Stream one catalog movie. Shared by both Xtream addresses and the TV app, which is one screen."""
     cache = await get_xtream_cache(db, item)
     row = await asyncio.to_thread(_catalog_lookup, cache.db_path, stream_id)
     if not row or row["stream_type"] != "movie":
         raise HTTPException(status_code=404, detail=f"VOD stream {stream_id} not found")
 
-    provider_item = db.query(Item).filter(Item.id == row["item_id"]).first()
-    max_sessions = int(provider_item.max_sessions) if provider_item and provider_item.max_sessions is not None else 1
-    session_id = str(uuid.uuid4())
-    admitted, active_count = try_admit_session(client_ip, f"VOD:{stream_id}", row["item_id"], max_sessions, session_id)
-    if not admitted:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
-            headers={"Retry-After": "30"},
-        )
+    home = db.query(Item).filter(Item.id == row["item_id"]).first() or item
 
     with _vod_url_cache_lock:
         resolved_url = _vod_url_cache.get(stream_id)
@@ -1916,12 +1903,7 @@ async def play_movie(stream_id: int, request: Request, db: Session, item: Item):
             _fetch_vod_url, stream_id, row["tvg_id"], row["item_id"], db
         ) or row["url"]
 
-    db.close()
-    result = await _proxy_finite_stream(
-        resolved_url, request, "video/mp4",
-        stream_label=f"VOD:{stream_id}", item_id=row["item_id"],
-        session_id=session_id,
-    )
+    result = await _play_title(f"VOD:{stream_id}", resolved_url, request, db, home, one_screen)
 
     if isinstance(result, JSONResponse) and result.status_code == 502:
         with _vod_url_cache_lock:
@@ -1936,24 +1918,29 @@ def episode_url(stream_id: str) -> Optional[str]:
         return _episode_cache.get(int(stream_id))
 
 
-async def play_episode(stream_id: int, upstream_url: str, request: Request, db: Session, item: Item):
-    """Stream one episode for the TV app."""
-    client_ip = request.client.host if request.client else "unknown"
-    max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
-    session_id = str(uuid.uuid4())
-    item_id = item.id
-    admitted, active_count = try_admit_session(client_ip, f"Series:{stream_id}", item_id, max_sessions, session_id)
-    if not admitted:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
-            headers={"Retry-After": "30"},
-        )
-    db.close()
-    return await _proxy_finite_stream(
-        upstream_url, request, "video/mp4",
-        stream_label=f"Series:{stream_id}", item_id=item_id, session_id=session_id,
-    )
+async def play_episode(stream_id: int, upstream_url: str, request: Request, db: Session, item: Item,
+                       one_screen: bool = False):
+    """Stream one episode. Shared by both Xtream addresses and the TV app, which is one screen."""
+    return await _play_title(f"Series:{stream_id}", upstream_url, request, db, item, one_screen)
+
+
+def _episode_address(stream_id: int, ext: str, item: Item) -> str:
+    """The provider's address for an episode, worked out from its number when it isn't known yet."""
+    with _episode_cache_lock:
+        known = _episode_cache.get(stream_id)
+    if known:
+        return known
+    # _episode_id(item_id, upstream_ep_id) = item_id * 1_000_000_000 + upstream_ep_id. Any other
+    # number is the provider's own, from an entry in its playlist.
+    if stream_id // 1_000_000_000 == item.id and stream_id % 1_000_000_000 > 0:
+        number = stream_id % 1_000_000_000
+    else:
+        number = stream_id
+    url = f"{item.server_url.rstrip('/')}/series/{item.username}/{item.user_pass}/{number}.{ext or 'mp4'}"
+    logger.info(f"Series episode {stream_id}: address worked out from its number")
+    with _episode_cache_lock:
+        _episode_cache[stream_id] = url
+    return url
 
 
 @router.get("/{provider_slug}/movie/{username}/{password}/{stream_id_ext:path}")
@@ -2015,8 +2002,6 @@ async def proxy_series(
             headers={"Retry-After": str(KILL_BLOCK_SECONDS)},
         )
 
-    max_sessions = int(item.max_sessions) if item.max_sessions is not None else 1
-
     if ext == "m3u8":
         # M3U-mode app requesting series playlist — generate episode M3U and populate cache
         cache = await get_xtream_cache(db, item)
@@ -2038,53 +2023,7 @@ async def proxy_series(
         return Response("\n".join(m3u_lines) + "\n", media_type="application/vnd.apple.mpegurl")
 
     # Episode playback
-    session_id = str(uuid.uuid4())
-    admitted, active_count = try_admit_session(client_ip, f"Series:{stream_id}", item.id, max_sessions, session_id)
-    if not admitted:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Session limit reached ({active_count}/{max_sessions} active streams)",
-            headers={"Retry-After": "30"},
-        )
-
-    with _episode_cache_lock:
-        upstream_url = _episode_cache.get(stream_id)
-
-    if upstream_url:
-        logger.debug(f"Series episode {stream_id} → {upstream_url}")
-        db.close()
-        return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                    stream_label=f"Series:{stream_id}", item_id=item.id,
-                                    session_id=session_id)
-
-    # Cache miss — try to reconstruct episode URL from _episode_id encoding.
-    # _episode_id(item_id, upstream_ep_id) = item_id * 1_000_000_000 + upstream_ep_id
-    item_id_guess = stream_id // 1_000_000_000
-    upstream_ep_id = stream_id % 1_000_000_000
-    if item_id_guess == item.id and upstream_ep_id > 0:
-        base = item.server_url.rstrip("/")
-        ep_ext = ext if ext and ext != "m3u8" else "mp4"
-        upstream_url = f"{base}/series/{item.username}/{item.user_pass}/{upstream_ep_id}.{ep_ext}"
-        logger.info(f"Series episode {stream_id}: cache miss, reconstructed URL → {upstream_url}")
-        with _episode_cache_lock:
-            _episode_cache[stream_id] = upstream_url
-        db.close()
-        return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                    stream_label=f"Series:{stream_id}", item_id=item.id,
-                                    session_id=session_id)
-
-    # Final fallback: treat stream_id as raw upstream episode ID (from raw M3U episode entries).
-    # Raw IDs have no namespace — just proxy directly using item credentials.
-    base = item.server_url.rstrip("/")
-    ep_ext = ext if ext and ext not in ("m3u8", "") else "mp4"
-    upstream_url = f"{base}/series/{item.username}/{item.user_pass}/{stream_id}.{ep_ext}"
-    logger.info(f"Series {stream_id}: raw episode ID, proxying to {upstream_url}")
-    with _episode_cache_lock:
-        _episode_cache[stream_id] = upstream_url
-    db.close()
-    return await _proxy_finite_stream(upstream_url, request, "video/mp4",
-                                stream_label=f"Series:{stream_id}", item_id=item.id,
-                                session_id=session_id)
+    return await play_episode(stream_id, _episode_address(stream_id, ext, item), request, db, item)
 
 
 # ---------------------------------------------------------------------------

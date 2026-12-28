@@ -101,7 +101,7 @@
       <div class="form-help">Which provider's channels to expose to Plex/Jellyfin/Emby. "Merge All" combines channels from every provider.</div>
     </div>
     <div class="form-group">
-      <label class="form-label">Streaming Provider</label>
+      <label class="form-label">Account to try first</label>
       <select name="stream_provider_id" class="form-select" style="max-width: 300px;">
         {% for p in items %}
         <option value="{{ p.id }}" {% if hdhr_stream_provider_id and hdhr_stream_provider_id|int == p.id %}selected{% elif not hdhr_stream_provider_id and loop.first %}selected{% endif %}>
@@ -109,7 +109,7 @@
         </option>
         {% endfor %}
       </select>
-      <div class="form-help">All HDHomeRun streams count against this provider's concurrent stream limit. Pick the provider your IPTV subscription belongs to.</div>
+      <div class="form-help">Streams play on this account. When it is in use, they play on another enabled account that has the same channels.</div>
     </div>
     <button type="submit" class="btn btn-primary">Save</button>
   </form>

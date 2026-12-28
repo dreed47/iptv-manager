@@ -54,6 +54,7 @@ class MovieViewerLeavesTest(unittest.TestCase):
             response = await routes._proxy_finite_stream("u", request, "video/mp4", session_id="s")
             self.assertIn("s", slots)
             await response({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
+            self.assertEqual(routes.provider_pool._open_titles, {})
             return len(slots), b"".join(body)
 
         gc.disable()  # cleanup must not depend on the garbage collector

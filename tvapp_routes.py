@@ -2,8 +2,8 @@
 
 One-off sports feeds ("NFL | 11 - 1pm Panthers at Steelers") come and go daily, so adding them
 to the HDHomeRun lineup would clutter Plex and Jellyfin. The channel endpoints let the TV app find
-such a channel by name and play it. Both use the live streaming provider and its connection
-limit, exactly like /auto/v{n}.
+such a channel by name and play it. Streams share the provider accounts and their connection
+limits with /auto/v{n} (see provider_pool).
 
 The movie and series lists hold what is picked on the Library page. Other titles can be looked up with
 /find or /search and played by number, but only ones tagged with a language it offers (see tvapp_catalog). None of these take
@@ -24,10 +24,11 @@ import hdhomerun_routes as hdhr
 import library_picks
 import library_routes
 import m3u_browser_index
+import provider_pool
 import tvapp_catalog
 import xtream_server_routes as xtream
 from models import Item, get_app_config, get_db
-from streaming import alternates, output_ts, registry
+from streaming import alternates, output_ts
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tv")
@@ -114,11 +115,16 @@ async def stream_provider_channel(number: str, request: Request, cushion: float 
     channel = await asyncio.to_thread(find_by_id, await _index_path(provider.id), number)
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
+    pool = await provider_pool.accounts(db, provider)
+    try:
+        choice = provider_pool.choose(pool, channel["url"], client_ip, one_screen=True)
+    except provider_pool.AllBusy:
+        raise HTTPException(status_code=503, detail="All provider connections in use", headers={"Retry-After": "10"})
     return await output_ts.ts_response(
-        item_id=provider.id,
-        url=channel["url"],
+        item_id=choice.account.id if choice else provider.id,
+        url=choice.url if choice else channel["url"],
         label=f"tv {number} '{channel['name']}'",
-        max_sessions=int(provider.max_sessions) if provider.max_sessions is not None else 1,
+        max_sessions=choice.engine_limit if choice else pool[0].limit,
         client_ip=client_ip,
         user_agent=request.headers.get("user-agent", "unknown"),
         channel=number,
@@ -337,22 +343,13 @@ async def get_movie(number: str, db: Session = Depends(get_db)):
     return {**movie, **details}
 
 
-def _make_room(provider: Item, client_ip: str) -> None:
-    limit = int(provider.max_sessions) if provider.max_sessions is not None else 1
-    if not registry.make_room(provider.id, client_ip, limit):
-        raise HTTPException(
-            status_code=429, detail="Provider connection is in use", headers={"Retry-After": "30"},
-        )
-
-
 @router.get("/movies/{number}/stream")
 async def stream_movie(number: str, request: Request, db: Session = Depends(get_db)):
     """Play a movie. Range requests work, so players can skip around."""
-    client_ip = _allowed_client(request)
+    _allowed_client(request)
     provider = streaming_provider(db)
     await _title(db, provider, number, "movie")
-    _make_room(provider, client_ip)
-    return await xtream.play_movie(int(number), request, db, provider)
+    return await xtream.play_movie(int(number), request, db, provider, one_screen=True)
 
 
 _EPISODE_CODE = re.compile(r"\bS\d{1,3}\s*E\d{1,4}\b[\s:.-]*(.*)$", re.IGNORECASE)
@@ -419,7 +416,7 @@ async def get_series(number: str, db: Session = Depends(get_db)):
 @router.get("/series/{number}/episodes/{episode}/stream")
 async def stream_episode(number: str, episode: str, request: Request, db: Session = Depends(get_db)):
     """Play one episode. Range requests work, so players can skip around."""
-    client_ip = _allowed_client(request)
+    _allowed_client(request)
     provider = streaming_provider(db)
     _, row = await _title(db, provider, number, "series")
     url = xtream.episode_url(episode) if episode in _series_episodes.get(number, ()) else None
@@ -428,8 +425,7 @@ async def stream_episode(number: str, episode: str, request: Request, db: Sessio
         url = xtream.episode_url(episode) if episode in _series_episodes[number] else None
     if url is None:
         raise HTTPException(status_code=404, detail="Episode not found")
-    _make_room(provider, client_ip)
-    reply = await xtream.play_episode(int(episode), url, request, db, provider)
+    reply = await xtream.play_episode(int(episode), url, request, db, provider, one_screen=True)
     if reply.status_code == 502:
         _series_episodes.pop(number, None)      # the file may have been replaced: look again next time
     return reply

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 import config
 import library_picks
+import provider_pool
 import xtream_server_routes as xtream
 from models import DATA_DIR, Item, SessionLocal, get_app_config, get_db, set_app_config
 
@@ -66,6 +67,16 @@ def _selected_provider(db: Session, requested: str):
         if item.id == wanted:
             return item, providers
     return (providers[0] if providers else None), providers
+
+
+async def _shared_accounts(item: Item | None, providers) -> list[str]:
+    """Names of all accounts when they have the same lists, so there is nothing to choose between."""
+    if item is None or len(providers) < 2:
+        return []
+    for other in providers:
+        if other.id != item.id and not await asyncio.to_thread(provider_pool.same_lists, item.id, other.id):
+            return []
+    return [other.name for other in providers]
 
 
 def _kind(value: str) -> str:
@@ -396,6 +407,7 @@ async def library_page(
         "active_page": "library",
         "providers": providers,
         "provider": item,
+        "shared": await _shared_accounts(item, providers),
         "kind": selected_kind,
         "q": q,
         "lang": selected_lang,

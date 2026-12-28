@@ -267,7 +267,7 @@ async def test_provider_connection(item_id: int, db: Session = Depends(get_db)):
 async def api_active_streams(db: Session = Depends(get_db)):
     streams = get_active_streams()
     all_items = db.query(Item).all()
-    max_sessions = sum(int(it.max_sessions or 1) for it in all_items) if all_items else 1
+    max_sessions = sum(int(it.max_sessions or 1) for it in all_items if it.enabled) or 1
     item_names = {it.id: it.name for it in all_items}
 
     # Group by (client_ip, channel_name) — multi-connection clients (e.g. Apple TV) show as one entry

@@ -1,0 +1,292 @@
+"""Picks the provider account that plays a stream.
+
+Someone with two accounts at the same provider has the same channels, movies and series twice.
+This module treats such accounts as one pool: a stream starts on the first account with a free
+connection, so two screens can play different things without anyone choosing an account.
+
+An account joins the pool only when it is enabled and its lists match (see same_lists). A stream
+address that belongs to no account in the pool, such as an antenna channel, is left alone.
+
+Two kinds of client ask for streams. A TV running the iptv-me app is one screen with its own
+address, so whatever it played before is over when it asks for something new. Plex and Jellyfin send
+every viewer's stream from one address, so their other streams count as other people's.
+"""
+import asyncio
+import logging
+import os
+import re
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from dataclasses import dataclass
+from urllib.parse import unquote
+
+import config
+import hdhomerun_routes as hdhr
+from models import Item
+from streaming import metrics as stream_metrics, registry
+
+logger = logging.getLogger(__name__)
+
+_SAMPLE = 200
+_MATCH = 0.9        # accounts refresh at different moments, so a few titles may differ
+_ADDRESS = re.compile(r"^https?://[^/]+/(live|movie|series)/([^/]+)/([^/]+)/(.+)$")
+
+
+@dataclass(frozen=True)
+class Account:
+    """What playing needs to know about a provider account. Outlives the database session."""
+    id: int
+    name: str
+    server_url: str
+    username: str
+    user_pass: str
+    limit: int
+
+
+@dataclass(frozen=True)
+class Choice:
+    account: Account
+    url: str
+    engine_limit: int       # connections the account has left for live channels
+
+
+class AllBusy(Exception):
+    """Other viewers hold every connection of every account."""
+
+
+def account_of(item) -> Account:
+    limit = int(item.max_sessions) if item.max_sessions is not None else 1
+    return Account(item.id, item.name, item.server_url, item.username, item.user_pass, max(1, limit))
+
+
+# --- Which accounts have the same lists ---------------------------------------------------------
+
+_same: dict[tuple[int, int], tuple[tuple, bool]] = {}
+
+
+def _catalog(item_id: int) -> str:
+    return os.path.join(config.M3U_DIR, f"catalog_{item_id}.db")
+
+
+def _channels(item_id: int) -> str:
+    return os.path.join(config.M3U_DIR, f"m3u_browser_index_{item_id}.db")
+
+
+def _stamp(path: str) -> float | None:
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return None
+
+
+def _open_db(path: str):
+    return closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True))
+
+
+def _titles_match(a: int, b: int, kind: str) -> bool | None:
+    """None when neither account lists any."""
+    with _open_db(_catalog(a)) as first, _open_db(_catalog(b)) as second:
+        sample = first.execute(
+            "SELECT stream_id, name FROM streams WHERE item_id = ? AND stream_type = ? ORDER BY RANDOM() LIMIT ?",
+            (a, kind, _SAMPLE),
+        ).fetchall()
+        if not sample:
+            other = second.execute(
+                "SELECT 1 FROM streams WHERE item_id = ? AND stream_type = ? LIMIT 1", (b, kind)).fetchone()
+            return False if other else None
+        shift = (b - a) * 100_000_000       # numbers start with the account's own id
+        found = sum(
+            second.execute("SELECT name FROM streams WHERE stream_id = ?", (number + shift,)).fetchone() == (name,)
+            for number, name in sample
+        )
+    return found >= len(sample) * _MATCH
+
+
+def _live_match(a: int, b: int) -> bool | None:
+    """None when there is no channel list to compare."""
+    if _stamp(_channels(a)) is None or _stamp(_channels(b)) is None:
+        return None
+    query = "SELECT name, url FROM channels WHERE url LIKE '%/live/%'"
+
+    def number(url: str):
+        return stream_metrics.channel_key(0, url)[1]
+
+    with _open_db(_channels(a)) as first, _open_db(_channels(b)) as second:
+        sample = {number(url): name for name, url in first.execute(f"{query} ORDER BY RANDOM() LIMIT ?", (_SAMPLE,))}
+        found, any_other = set(), False
+        for name, url in second.execute(query):
+            any_other = True
+            if sample.get(number(url)) == name:
+                found.add(number(url))
+    if not sample:
+        return False if any_other else None
+    return len(found) >= len(sample) * _MATCH
+
+
+def same_lists(a: int, b: int) -> bool:
+    """Whether two accounts offer the same channels, movies and series. Compares a random sample,
+    and remembers the answer until a list changes."""
+    if _stamp(_catalog(a)) is None or _stamp(_catalog(b)) is None:
+        return False
+    stamps = tuple(_stamp(path) for path in (_catalog(a), _catalog(b), _channels(a), _channels(b)))
+    known = _same.get((a, b))
+    if known and known[0] == stamps:
+        return known[1]
+    try:
+        checks = [_titles_match(a, b, "movie"), _titles_match(a, b, "series"), _live_match(a, b)]
+    except sqlite3.Error as exc:        # a list being rebuilt: look again next time
+        logger.warning(f"Could not compare the lists of providers {a} and {b}: {exc}")
+        return False
+    same = True in checks and False not in checks
+    _same[(a, b)] = (stamps, same)
+    logger.info(f"Providers {a} and {b} {'have the same lists: their connections are shared' if same else 'have different lists'}")
+    return same
+
+
+def _enabled(db) -> list:
+    return db.query(Item).filter(Item.enabled.is_(True)).order_by(Item.id).all()
+
+
+async def accounts(db, home) -> list[Account]:
+    """The home account first, then every enabled account with the same lists."""
+    pool = [account_of(home)]
+    for other in [account_of(item) for item in _enabled(db) if item.id != home.id]:
+        if await asyncio.to_thread(same_lists, home.id, other.id):
+            pool.append(other)
+    return pool
+
+
+# --- Which account is free ----------------------------------------------------------------------
+
+# Movies and episodes with an open provider connection: session id -> (account id, client, title).
+# A paused title sends nothing and soon stops counting as active, yet it still holds its connection.
+_open_titles: dict[str, tuple[int, str, str]] = {}
+_open_lock = threading.Lock()
+
+
+def title_opened(session_id: str, item_id: int, client_ip: str, title: str) -> None:
+    with _open_lock:
+        _open_titles[session_id] = (item_id, client_ip, title)
+
+
+def title_closed(session_id: str) -> None:
+    with _open_lock:
+        _open_titles.pop(session_id, None)
+
+
+@dataclass
+class _Use:
+    others_live: int = 0
+    others_titles: int = 0
+    own_live: int = 0
+    own_titles: int = 0
+    paused: int = 0         # other people's, or another title of this client
+
+
+def _uses(account: Account, client_ip: str) -> _Use:
+    use = _Use()
+    for _, viewers in registry.live_engines(account.id):
+        if viewers - {client_ip}:
+            use.others_live += 1
+        elif viewers:
+            use.own_live += 1
+    cutoff = time.time() - hdhr._SESSION_STALE_SECONDS
+    with hdhr._active_streams_lock:
+        active = {
+            sid: s for sid, s in hdhr._active_streams.items()
+            if s.get("item_id") == account.id and not s.get("killed") and s.get("last_chunk_at", 0) >= cutoff
+        }
+    use.others_titles = len({s["client_ip"] for s in active.values() if s["client_ip"] != client_ip})
+    use.own_titles = len({s.get("channel_name") for s in active.values() if s["client_ip"] == client_ip})
+    playing = {(s["client_ip"], s.get("channel_name")) for s in active.values()}
+    with _open_lock:
+        held = {(ip, title) for sid, (item_id, ip, title) in _open_titles.items() if item_id == account.id}
+    use.paused = len(held - playing)
+    return use
+
+
+def _plays_title(account: Account, client_ip: str, title: str) -> bool:
+    with _open_lock:
+        if (account.id, client_ip, title) in _open_titles.values():
+            return True
+    with hdhr._active_streams_lock:
+        return any(
+            s.get("item_id") == account.id and s.get("client_ip") == client_ip
+            and s.get("channel_name") == title and not s.get("killed")
+            for s in hdhr._active_streams.values()
+        )
+
+
+def owner_of(pool: list[Account], url: str) -> Account | None:
+    match = _ADDRESS.match(url or "")
+    if not match:
+        return None
+    login = match.group(2, 3)
+    for account in pool:
+        if (account.username, account.user_pass) in (login, tuple(map(unquote, login))):
+            return account
+    return None
+
+
+def _address(pool: list[Account], url: str, account: Account) -> str:
+    owner = owner_of(pool, url)
+    if owner is None or owner.id == account.id:
+        return url
+    kind, _, _, rest = _ADDRESS.match(url).groups()
+    return f"{account.server_url.rstrip('/')}/{kind}/{account.username}/{account.user_pass}/{rest}"
+
+
+def choose(pool: list[Account], url: str, client_ip: str, *, title: str | None = None,
+           one_screen: bool = False) -> Choice | None:
+    """The account to play url on, or None when the url isn't the pool's. Raises AllBusy.
+
+    title is the session label of a movie or episode; leave it out for a live channel. Doesn't
+    reserve anything: open the stream before the next await."""
+    if owner_of(pool, url) is None:
+        return None
+    use = {account.id: _uses(account, client_ip) for account in pool}
+
+    def result(account: Account) -> Choice:
+        taken = use[account.id].others_titles
+        if title is None and not one_screen:
+            taken += use[account.id].own_titles
+        return Choice(account, _address(pool, url, account), max(1, account.limit - taken))
+
+    def first(fits) -> Choice | None:
+        return next((result(account) for account in pool if fits(account, use[account.id])), None)
+
+    def others(u: _Use) -> int:
+        return u.others_live + u.others_titles
+
+    # Already open: another viewer of a channel shares it, and skipping in a title stays put.
+    if title is None:
+        joined = first(lambda a, u: any(
+            key == stream_metrics.channel_key(a.id, url) for key, _ in registry.live_engines(a.id)))
+    else:
+        joined = first(lambda a, u: _plays_title(a, client_ip, title) and others(u) < a.limit)
+    if joined:
+        return joined
+
+    if one_screen:
+        steps = (
+            lambda a, u: (u.own_live or u.own_titles) and others(u) < a.limit,
+            lambda a, u: others(u) + u.paused < a.limit,
+            lambda a, u: others(u) < a.limit,
+        )
+    else:
+        steps = (
+            lambda a, u: others(u) + u.own_live + u.own_titles + u.paused < a.limit,
+            lambda a, u: others(u) + u.own_live + u.own_titles < a.limit,
+            # As with a single account: a new channel replaces this server's old channel, a new
+            # title its old title.
+            lambda a, u: others(u) + (u.own_titles if title is None else u.own_live) < a.limit,
+        )
+    for step in steps:
+        found = first(step)
+        if found:
+            if found.account.id != pool[0].id:
+                logger.info(f"Provider {pool[0].id} is in use: playing on provider {found.account.id}")
+            return found
+    raise AllBusy()

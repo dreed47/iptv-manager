@@ -129,6 +129,9 @@
         {% if languages and lang not in languages|map(attribute='value') %}<option value="{{ lang }}" selected>{{ lang }}</option>{% endif %}
       </select>
     </label>
+    {% if shared %}
+    <p class="text-muted text-sm lib-more">Each stream plays on the first free account: {{ shared|join(', ') }}.</p>
+    {% else %}
     <details class="lib-more">
       <summary>Provider: {{ provider.name if provider else 'none' }}</summary>
       <div class="lib-fields">
@@ -141,6 +144,7 @@
         </label>
       </div>
     </details>
+    {% endif %}
   </form>
   <form method="post" action="/library/language" id="libLang">
     {{ hidden(kind) }}

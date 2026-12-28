@@ -12,6 +12,12 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from models import get_db
 
+
+def provider_row():
+    return SimpleNamespace(id=7, name="Main", max_sessions=1, server_url="http://provider.test",
+                           username="person", user_pass="secret")
+
+
 BASE = "http://provider.test/live/person/secret/"
 PLAYLIST = f"""#EXTM3U
 #EXTINF:-1 tvg-name="NFL | 11 - 1pm Panthers at Steelers" group-title="NFL",NFL | 11 - 1pm Panthers at Steelers
@@ -37,7 +43,10 @@ class TvAppTest(unittest.TestCase):
         for cache in (m3u_browser_index._cache, m3u_browser_index._build_failures):
             cache.clear()
             self.addCleanup(cache.clear)
-        provider = mock.patch.object(tvapp_routes, "streaming_provider", return_value=SimpleNamespace(id=7, max_sessions=1))
+        only = mock.patch.object(tvapp_routes.provider_pool, "_enabled", lambda _db: [])
+        only.start()
+        self.addCleanup(only.stop)
+        provider = mock.patch.object(tvapp_routes, "streaming_provider", return_value=provider_row())
         provider.start()
         self.addCleanup(provider.stop)
         self.played = {}
@@ -69,6 +78,11 @@ class TvAppTest(unittest.TestCase):
         self.assertEqual(self.played["url"], BASE + "606181.ts")
         self.assertEqual((self.played["item_id"], self.played["max_sessions"]), (7, 1))
         self.assertEqual((self.played["busy_status"], self.played["cushion"]), (503, 30))
+
+    def test_says_so_when_every_account_is_in_use(self):
+        with mock.patch.object(tvapp_routes.provider_pool, "choose", side_effect=tvapp_routes.provider_pool.AllBusy):
+            reply = self.client.get("/api/tv/channels/606181/stream")
+        self.assertEqual((reply.status_code, reply.headers["retry-after"], self.played), (503, "10", {}))
 
     def test_cushion_is_clamped(self):
         self.client.get("/api/tv/channels/606181/stream?cushion=9999")
@@ -109,7 +123,7 @@ class TvMoviesTest(unittest.TestCase):
         async def cache(_db, _item):
             return SimpleNamespace(db_path="unused")
 
-        async def play(number, _request, _db, item):
+        async def play(number, _request, _db, item, one_screen):
             self.played.append((number, item.id))
             return {"ok": True}
 
@@ -117,7 +131,7 @@ class TvMoviesTest(unittest.TestCase):
             self.asked.append(tvg_id)
             return self.info
 
-        provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
+        provider = provider_row()
         for target, name, value in (
             (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
             (tvapp_routes, "streaming_provider", lambda _db: provider),
@@ -197,28 +211,6 @@ class TvMoviesTest(unittest.TestCase):
         self.assertEqual([r[0] for r in con.execute("SELECT stream_id FROM picks ORDER BY stream_id")], [72, 73, 74])
         self.assertFalse(self.client.get("/api/tv/movies/71").json()["picked"])
 
-    def engine(self, *viewers):
-        stopped = []
-        engine = SimpleNamespace(key=("test", viewers), item_id=7, finished=False, stopping=False, idle_since=0,
-                                 label="test", consumers=dict.fromkeys(viewers), client_ips=lambda: set(viewers),
-                                 stop=stopped.append)
-        patch = mock.patch.dict(tvapp_routes.registry._engines, {engine.key: engine}, clear=True)
-        patch.start()
-        self.addCleanup(patch.stop)
-        return stopped
-
-    def test_never_takes_the_connection_from_another_live_viewer(self):
-        stopped = self.engine("plex", "testclient")
-        reply = self.client.get("/api/tv/movies/71/stream")
-        self.assertEqual((reply.status_code, reply.headers["retry-after"]), (429, "30"))
-        self.assertIn("in use", reply.text)
-        self.assertEqual((stopped, self.played), ([], []))
-
-    def test_takes_over_from_this_tvs_own_channel(self):
-        stopped = self.engine("testclient")
-        self.assertEqual(self.client.get("/api/tv/movies/71/stream").status_code, 200)
-        self.assertEqual((stopped, len(self.played)), (["preempted"], 1))
-
 
 class TvSeriesTest(unittest.TestCase):
     def setUp(self):
@@ -248,7 +240,7 @@ class TvSeriesTest(unittest.TestCase):
             return {"info": {"plot": "A thief.", "genre": "Drama / Sci-Fi & Fantasy", "cover": "http://pictures.test/c.jpg"},
                     "episodes": self.seasons}
 
-        async def play(number, url, _request, _db, _item):
+        async def play(number, url, _request, _db, _item, one_screen):
             self.played.append((number, url))
             return JSONResponse({}, status_code=self.status)
 
@@ -259,7 +251,7 @@ class TvSeriesTest(unittest.TestCase):
                 (84, "series", "A+ - Severance (2022)"),
             )
         }
-        provider = SimpleNamespace(id=7, max_sessions=1, username="person", user_pass="secret")
+        provider = provider_row()
         for target, name, value in (
             (tvapp_routes.library_routes, "picks_path", lambda: self.picks),
             (tvapp_routes, "streaming_provider", lambda _db: provider),
@@ -349,11 +341,6 @@ class TvSeriesTest(unittest.TestCase):
         self.play(81, "7000000002")
         self.play(81, "7000000002")
         self.assertEqual(self.asked, 2)
-
-    def test_never_takes_the_connection_from_another_live_viewer(self):
-        with mock.patch.object(tvapp_routes.registry, "make_room", return_value=False):
-            self.assertEqual(self.play(81, "7000000002"), 429)
-        self.assertEqual(self.played, [])
 
 
 if __name__ == "__main__":

@@ -81,6 +81,13 @@ def make_room(item_id: int, client_ip: str, max_sessions: int) -> bool:
     return True
 
 
+def live_engines(item_id: int) -> list[tuple[tuple, set[str]]]:
+    """The provider's open channels: (key, client IPs watching). No viewers means it is about to stop."""
+    with _lock:
+        live = [e for e in _engines.values() if e.item_id == item_id and not e.finished and not e.stopping]
+    return [(e.key, e.client_ips()) for e in live]
+
+
 def release(engine: ChannelEngine, consumer: Consumer) -> None:
     remaining = engine.detach(consumer)
     if remaining:
