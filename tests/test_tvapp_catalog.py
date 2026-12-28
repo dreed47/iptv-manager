@@ -109,6 +109,16 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(self.search(nothing), [])
         self.assertEqual(len(self.search("d", limit=1)), 1)
 
+    def test_search_forgives_a_few_wrong_letters_when_nothing_fits(self):
+        self.assertEqual(self.search("klauss"), [("2", "3", "2019")])
+        self.assertEqual(self.search("agnry men"), [("32", None, "1957")])       # changed places
+        self.assertEqual(self.search("ghoosts", "series"), self.search("ghosts", "series"))
+        for nothing in ("dunne x", "duna", "blaus", "klauses", "anggrry"):
+            self.assertEqual(self.search(nothing), [], nothing)
+        self.assertEqual(tvapp_catalog._slips("marshalls", "marshals"), 1)
+        self.assertEqual(tvapp_catalog._slips("marshalls", "marshal"), 2)
+        self.assertIsNone(tvapp_catalog._slips("marshalls", "martians"))
+
     def test_search_reads_the_catalog_again_only_when_it_changed(self):
         def ids(stamp):
             return [t["id"] for t in tvapp_catalog.search(self.path, "klaus", "movie", set(), stamp=stamp)]

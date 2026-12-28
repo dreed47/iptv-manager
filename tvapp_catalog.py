@@ -147,16 +147,55 @@ def _titles(db_path: str, kind: str, language: str, stamp: tuple | None) -> list
     return titles
 
 
+def _slips(typed: str, word: str) -> int | None:
+    """How many letters are wrong in a typed word, or None when it is another word. Short words and numbers must be right."""
+    most = 0 if len(typed) < 5 or not typed.isalpha() else 1 if len(typed) < 8 else 2
+    if word.startswith(typed):
+        return 0
+    if not most or word[0] != typed[0] or abs(len(word) - len(typed)) > most:
+        return None
+    before, row = [], list(range(len(word) + 1))
+    for i, letter in enumerate(typed, 1):
+        older, before, row = before, row, [i]
+        for j, other in enumerate(word, 1):
+            cost = min(before[j] + 1, row[j - 1] + 1, before[j - 1] + (letter != other))
+            if i > 1 and j > 1 and letter == word[j - 2] and typed[i - 2] == other:
+                cost = min(cost, older[j - 2] + 1)      # two letters that changed places
+            row.append(cost)
+    return row[-1] if row[-1] <= most else None
+
+
+def _nearly(typed: str, titles: list[tuple[str, dict]]) -> dict[str, int]:
+    """Plain titles that fit when a few letters are wrong: {title: how many}."""
+    keys = {key for key, _ in titles}
+    every = {word for key in keys for word in key.split()}
+    fits: dict[str, int] = dict.fromkeys(keys, 0)
+    for wanted in typed.split():
+        near = {word: slips for word in every if (slips := _slips(wanted, word)) is not None}
+        left = {}
+        for key, so_far in fits.items():
+            slips = [near[word] for word in key.split() if word in near]
+            if slips:
+                left[key] = so_far + min(slips)
+        fits = left
+    return fits
+
+
 def search(db_path: str, text: str, kind: str, picked: set[int], language: str = "en", limit: int = 60,
            stamp: tuple | None = None) -> list[dict]:
-    """Titles with a word starting with each word typed, best match first. Copies of one title become one entry."""
+    """Titles with a word starting with each word typed, best match first. Copies of one title become one entry.
+
+    When nothing fits, titles that fit with a few wrong letters are found instead.
+    """
     typed = plain(text)
     words = [" " + word for word in typed.split()]
     if not words:
         return []
+    every = _titles(db_path, kind, language, stamp)
+    fits = {key: 0 for key, _ in every if all(word in " " + key for word in words)} or _nearly(typed, every)
     titles: dict[str, list[dict]] = {}
-    for key, copy in _titles(db_path, kind, language, stamp):
-        if all(word in " " + key for word in words):
+    for key, copy in every:
+        if key in fits:
             titles.setdefault(key, []).append(copy)
     found = []
     for key, copies in titles.items():
@@ -164,7 +203,7 @@ def search(db_path: str, text: str, kind: str, picked: set[int], language: str =
             best = min(group, key=lambda c: (c["id"] not in picked, c["is_4k"], not c["year"], c["tag"].endswith("TOP"), c["id"]))
             sharp = next((c["id"] for c in sorted(group, key=lambda c: c["id"]) if c["is_4k"]), None)
             year = best["year"] or next((c["year"] for c in group if c["year"]), None)
-            found.append(((key != typed, not key.startswith(typed), best["id"] not in picked, -int(year or 0), key, best["id"]), {
+            found.append(((fits[key], key != typed, not key.startswith(typed), best["id"] not in picked, -int(year or 0), key, best["id"]), {
                 "id": str(best["id"]),
                 "title": best["title"],
                 "year": year,
