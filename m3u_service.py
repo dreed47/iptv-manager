@@ -42,6 +42,55 @@ def _vod_id(item_id: int, tvg_id: str) -> int:
 # M3U fetch
 # ---------------------------------------------------------------------------
 
+_EMPTY_TRIES = 3
+_EMPTY_PAUSE = 5        # seconds
+_KIND = re.compile(r"^https?://[^/]+/(movie|series)/")
+
+
+def _get_list(url: str, headers: dict) -> list:
+    """One of the provider's lists. Providers sometimes answer with an empty list or an error
+    message in place of a full list, so ask again before believing it."""
+    for attempt in range(_EMPTY_TRIES):
+        if attempt:
+            time.sleep(_EMPTY_PAUSE)
+        found = requests.get(url, headers=headers, timeout=120).json()
+        if isinstance(found, list) and found:
+            return found
+    return []
+
+
+def _by_kind(lines) -> dict[str, list[str]]:
+    """The entries of a playlist: live, movie and series."""
+    kinds, entry = {"live": [], "movie": [], "series": []}, []
+    for line in lines:
+        line = line.rstrip("\r\n")
+        if line.startswith("#EXTINF"):
+            entry = [line]
+        elif entry and line.startswith("#"):
+            entry.append(line)
+        elif entry and line:
+            match = _KIND.match(line)
+            kinds[match.group(1) if match else "live"].append("\n".join([*entry, line, ""]))
+            entry = []
+    return kinds
+
+
+def _keep_missing(content: str, saved_path: str, name: str) -> str:
+    """The new playlist, plus the saved channels, movies or series when the new one has none.
+    One bad answer from the provider must not wipe a list that Plex, Jellyfin and the TVs use."""
+    try:
+        with open(saved_path, encoding="utf-8", errors="replace") as f:
+            saved = _by_kind(f)
+    except FileNotFoundError:
+        return content
+    fresh = _by_kind(content.splitlines())
+    for kind, entries in saved.items():
+        if entries and not fresh[kind]:
+            logger.warning(f"M3U fetch [{name}]: the provider sent no {kind} list, keeping {len(entries)} saved entries")
+            content = content.rstrip("\n") + "\n" + "".join(entries)
+    return content
+
+
 def do_fetch_m3u(item_id: int, db) -> tuple:
     """Fetch and save the full M3U for item_id. Returns (success, message, total_lines)."""
     item = db.query(Item).filter(Item.id == item_id).first()
@@ -67,6 +116,7 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
         new_seg = f'/{item.username}/{item.user_pass}/'
         content = content.replace(old_seg, new_seg)
         m3u_path = os.path.join(config.M3U_DIR, f"xtream_playlist_{item_id}.m3u")
+        content = _keep_missing(content, m3u_path, item.name)
         tmp = m3u_path + ".tmp"
         with open(tmp, 'w', encoding='utf-8') as f:
             f.write(content)
@@ -114,7 +164,6 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
     logger.warning(f"M3U fetch starting for '{item.name}' ({item.server_url})")
 
     m3u_content = None
-    num_records = 0
     source = "Xtream API"
     try:
         response = requests.get(auth_url, headers=headers, timeout=30)
@@ -127,14 +176,12 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
             raise ValueError("Invalid credentials")
 
         logger.warning(f"M3U fetch [{item.name}]: auth OK, fetching live streams…")
-        live_streams = requests.get(f"{auth_url}&action=get_live_streams", headers=headers, timeout=120).json()
+        live_streams = _get_list(f"{auth_url}&action=get_live_streams", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(live_streams)} live — fetching VOD…")
-        vod_streams  = requests.get(f"{auth_url}&action=get_vod_streams",  headers=headers, timeout=120).json()
+        vod_streams  = _get_list(f"{auth_url}&action=get_vod_streams", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(vod_streams)} VOD — fetching series…")
-        series       = requests.get(f"{auth_url}&action=get_series",        headers=headers, timeout=120).json()
+        series       = _get_list(f"{auth_url}&action=get_series", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(series)} series — building M3U…")
-
-        num_records = len(live_streams) + len(vod_streams) + len(series)
 
         base = item.server_url.rstrip('/')
         m3u_content = "#EXTM3U\n"
@@ -187,10 +234,11 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
                     return False, f"Failed to fetch M3U: {redact(e2)}", 0
         if not m3u_content or not m3u_content.startswith("#EXTM3U"):
             return False, "Invalid M3U content from provider", 0
-        num_records = len(re.findall(r'^#EXTINF', m3u_content, re.MULTILINE))
 
     os.makedirs(config.M3U_DIR, exist_ok=True)
     m3u_path = os.path.join(config.M3U_DIR, f"xtream_playlist_{item_id}.m3u")
+    m3u_content = _keep_missing(m3u_content, m3u_path, item.name)
+    num_records = len(re.findall(r'^#EXTINF', m3u_content, re.MULTILINE))
     tmp_m3u  = m3u_path + ".tmp"
     with open(tmp_m3u, "w", encoding="utf-8") as f:
         f.write(m3u_content)
