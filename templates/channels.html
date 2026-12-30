@@ -253,6 +253,7 @@
       <option value="">All Groups</option>
     </select>
     <span class="channel-count" id="count"></span>
+    {% if simple_view() %}<a class="btn btn-outline" href="/setup/channels">Pick channels</a>{% endif %}
   </div>
 
   <div id="error" class="error-msg" style="display: none"></div>
@@ -277,7 +278,7 @@
       allChannels = await res.json();
       if (!Array.isArray(allChannels) || allChannels.length === 0) {
         {% if simple_view() %}
-        document.getElementById("grid").innerHTML = '<div class="loading-msg">No channels yet. In the IPTV Me app on your TV, search for a channel and add it.</div>';
+        document.getElementById("grid").innerHTML = '<div class="loading-msg">No channels yet. <a href="/setup/channels">Pick channels</a>, or search for one in the IPTV Me app on your TV and add it.</div>';
         return;
         {% endif %}
         throw new Error("No channels returned. Make sure at least one IPTV configuration is saved.");

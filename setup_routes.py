@@ -1,11 +1,20 @@
 """Pages that take a new person from an empty install to their provider's channels."""
-from fastapi import APIRouter, Form
-from fastapi.responses import HTMLResponse, RedirectResponse
+import asyncio
+import logging
 
+from fastapi import APIRouter, BackgroundTasks, Form
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+import channel_picker
+import m3u_browser_index
+import provider_page
 import provider_setup
+import tvapp_routes
 from models import SessionLocal
 from simple_view import templates
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 PROGRESS = "/setup/progress"
 
@@ -65,3 +74,62 @@ def setup_status():
 def setup_retry():
     provider_setup.retry()
     return RedirectResponse(PROGRESS, status_code=303)
+
+
+@router.get("/setup/channels", response_class=HTMLResponse)
+def channels_page():
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    return HTMLResponse(templates.get_template("setup_channels.html").render(
+        {"kinds": [(key, label) for key, label, _, _ in channel_picker.KINDS]}))
+
+
+def _provider():
+    """The provider to pick from, and its login, which must not reach the page inside a picture address."""
+    with SessionLocal() as db:
+        item = provider_page.current(db)
+        return (item.id, [item.username, item.user_pass]) if item else (None, [])
+
+
+async def _index(item_id: int):
+    index = await m3u_browser_index.get_browser_index(item_id)
+    return index.db_path, tuple(index.fingerprint)
+
+
+NOT_READY = JSONResponse({"ok": False, "message": "The channel list isn't ready yet. Try again in a minute."})
+
+
+@router.post("/setup/channels/find")
+async def find_channels(kinds: list[str] = Form([]), local: str = Form("", max_length=200)):
+    item_id, private = await asyncio.to_thread(_provider)
+    try:
+        path, stamp = await _index(item_id)
+    except (OSError, RuntimeError) as exc:
+        logger.warning(f"Channel picker: no channel index for provider {item_id}: {exc}")
+        return NOT_READY
+    groups = await asyncio.to_thread(channel_picker.find, path, kinds, local, stamp)
+    for group in groups:
+        for channel in group["channels"]:
+            channel["logo"] = tvapp_routes._picture(channel["logo"], private)
+    return {"ok": True, "groups": groups}
+
+
+class Chosen(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    number: int = Field(ge=1, le=9999)
+
+
+@router.post("/setup/channels")
+async def add_channels(chosen: list[Chosen], background_tasks: BackgroundTasks):
+    item_id, _ = await asyncio.to_thread(_provider)
+    try:
+        path, stamp = await _index(item_id)
+        added = await channel_picker.add(path, [channel.model_dump() for channel in chosen], stamp)
+    except (OSError, RuntimeError) as exc:
+        logger.error(f"Channel picker: could not add channels: {exc}")
+        return NOT_READY
+    if added:
+        import routes       # routes imports this module
+        background_tasks.add_task(routes._do_epg_refresh)
+    words = f"{added} channel{'' if added == 1 else 's'} added. The TV guide follows in a few minutes."
+    return {"ok": True, "added": added, "message": words if added else "Those channels were already there."}

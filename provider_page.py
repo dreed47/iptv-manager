@@ -18,7 +18,7 @@ from simple_view import templates
 router = APIRouter()
 
 
-def _current(db) -> Item | None:
+def current(db) -> Item | None:
     """The provider behind the channels: the chosen one, else the first that is on."""
     chosen = get_app_config(db, "hdhr_provider_id") or ""
     item = db.query(Item).filter(Item.id == int(chosen)).first() if chosen.isdecimal() else None
@@ -42,7 +42,7 @@ def _titles(item_id: int) -> dict[str, int]:
 def home(channels: int) -> dict:
     """What Simple view's Home page shows about the provider and its lists."""
     with SessionLocal() as db:
-        item = _current(db)
+        item = current(db)
         provider = get_item_context(db, "", config.M3U_DIR, item=item) if item else None
     return {"provider": provider, "channels": channels, "titles": _titles(provider["id"]) if provider else {},
             "ready": bool(provider) and xtream.catalog_ready(provider["id"])}
@@ -51,7 +51,7 @@ def home(channels: int) -> dict:
 @router.get("/provider", response_class=HTMLResponse)
 def provider(error: str = None, success: str = None):
     with SessionLocal() as db:
-        item = _current(db)
+        item = current(db)
         if not item:
             return RedirectResponse("/setup", status_code=303)
         page = {
@@ -74,7 +74,7 @@ def _check(item: Item, server: str, username: str, password: str):
 @router.post("/provider/test")
 def provider_test(server: str = Form(""), username: str = Form(""), password: str = Form("")):
     with SessionLocal() as db:
-        item = _current(db)
+        item = current(db)
         if not item:
             return {"ok": False, "message": "There is no provider yet. Open the Home page."}
         answer, _ = _check(item, server, username, password)
@@ -85,7 +85,7 @@ def provider_test(server: str = Form(""), username: str = Form(""), password: st
 def provider_save(server: str = Form(""), username: str = Form(""), password: str = Form(""),
                   streams: str = Form("1")):
     with SessionLocal() as db:
-        item = _current(db)
+        item = current(db)
         if not item:
             return {"ok": False, "message": "There is no provider yet. Open the Home page."}
         answer, login = _check(item, server, username, password)

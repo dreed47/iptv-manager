@@ -145,6 +145,9 @@ If the container can't start because of `/dev/net/tun`, see the OpenVPN section 
 3. Get the provider's number from the list on `$BASE/providers`: links look like `/providers/1`. Take only
    the number from the page. The examples below use 1.
 
+On the page, the user can then pick channels by kind and by city at `$BASE/setup/channels`. That list is
+for the United States, and skipping it is fine. Step 4 adds channels from here.
+
 A new install shows Simple view: a short menu with Home, Channels, Movies and series, and Provider.
 **Show everything** on the Home page brings back every page and setting. Pages named later in this
 guide open by address in both views.

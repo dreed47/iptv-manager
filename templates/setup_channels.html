@@ -1,0 +1,178 @@
+{% extends "base_slim.html" %}
+{% block title %}Pick channels{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}Pick channels{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 640px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup h2 { font-size: 1.05rem; margin: 20px 0 4px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
+    .kinds label, .channel { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+    .kinds label { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 14px; }
+    .kinds label:has(:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+    .setup input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+    .local { margin-top: 20px; }
+    .local label { display: block; font-weight: 600; margin-bottom: 6px; }
+    .local input { width: 100%; min-height: 44px; font-size: 1rem; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+    .local small { display: block; margin-top: 6px; color: var(--text-muted); line-height: 1.4; }
+    .channel { border-bottom: 1px solid var(--border); }
+    .channel.there { cursor: default; color: var(--text-muted); }
+    .channel .logo { width: 48px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center; background: #334155; border-radius: 4px; overflow: hidden; }
+    .channel img { max-width: 44px; max-height: 28px; }
+    .channel .logo:not(:has(img)) { background: none; }
+    #groups:not(:has(img)) .logo { display: none; }
+    .channel .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .channel .number { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .none { color: var(--text-muted); }
+    .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 16px 0 0; line-height: 1.5; }
+    .save { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0; margin-top: 12px; }
+{% endblock %}
+{% block content %}
+<div class="setup">
+  <form class="card" id="ask">
+    <h1>What do you watch?</h1>
+    <p class="lead">Tick what you like, and the app finds those channels. This list is for the United States. You can skip it and add any channel later from the IPTV Me app on your TV.</p>
+    <fieldset class="kinds" aria-label="Kinds of channels">
+      {% for key, label in kinds %}<label><input type="checkbox" name="kinds" value="{{ key }}"> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="local">
+      <label for="local">Local channels</label>
+      <input id="local" name="local" maxlength="200" autocomplete="off" placeholder="Springfield">
+      <small>Type your city. If nothing turns up, type a station's call letters, such as WXYZ. Put commas between several.</small>
+    </div>
+    <div class="answer" id="ask-problem" role="alert" hidden></div>
+    <div class="buttons">
+      <button class="btn btn-primary" id="find">Find channels</button>
+      <a class="btn btn-outline" href="/">Skip</a>
+    </div>
+  </form>
+
+  <form class="card" id="pick" hidden>
+    <h1 tabindex="-1" id="pick-title">Your channels</h1>
+    <p class="lead">Untick what you don't want.</p>
+    <div id="groups"></div>
+    <div class="answer" id="pick-problem" role="alert" hidden></div>
+    <div class="buttons save">
+      <button class="btn btn-success" id="add"></button>
+      <button class="btn btn-outline" type="button" id="back">Back</button>
+    </div>
+  </form>
+
+  <div class="card" id="added" hidden>
+    <h1 tabindex="-1" id="added-title">Done</h1>
+    <p class="lead" id="added-message"></p>
+    <div class="buttons">
+      <a class="btn btn-success" href="/">Continue</a>
+      <button class="btn btn-outline" type="button" id="more">Pick more</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const make = (tag, name, text) => {
+    const element = document.createElement(tag);
+    if (name) element.className = name;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+  const LOST = "The app didn't answer. Try again.";
+
+  function show(part) {
+    for (const id of ['ask', 'pick', 'added']) get(id).hidden = id !== part;
+    window.scrollTo(0, 0);
+    get(part + '-title')?.focus({ preventScroll: true });
+  }
+  function problem(part, text) {
+    get(part + '-problem').textContent = text || '';
+    get(part + '-problem').hidden = !text;
+  }
+  async function send(url, options) {
+    try {
+      const reply = await fetch(url, { method: 'POST', ...options });
+      return reply.ok ? await reply.json() : { ok: false, message: LOST };
+    } catch (error) {
+      return { ok: false, message: LOST };
+    }
+  }
+
+  function row(channel) {
+    const line = make('label', channel.there ? 'channel there' : 'channel');
+    const box = make('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.disabled = channel.there;
+    box.channel = channel;
+    const logo = make('span', 'logo');
+    if (channel.logo) {
+      const picture = make('img');
+      picture.alt = '';
+      picture.loading = 'lazy';
+      picture.referrerPolicy = 'no-referrer';
+      picture.onerror = () => picture.remove();
+      picture.src = channel.logo;
+      logo.append(picture);
+    }
+    line.append(box, logo, make('span', 'name', channel.title),
+      make('span', 'number', channel.there ? 'Already added' : channel.number));
+    return line;
+  }
+  const ticked = () => [...get('groups').querySelectorAll('input:checked:not(:disabled)')].map(box => box.channel);
+  function count() {
+    const number = ticked().length;
+    get('add').textContent = number ? `Add ${number} channel${number === 1 ? '' : 's'}` : get('groups').querySelector('input:not(:disabled)') ? 'Add channels' : 'Nothing new to add';
+    get('add').disabled = !number;
+  }
+
+  get('ask').onsubmit = async event => {
+    event.preventDefault();
+    const form = new FormData(get('ask'));
+    if (!form.getAll('kinds').length && !form.get('local').trim()) {
+      return problem('ask', 'Tick at least one kind, or type your city.');
+    }
+    problem('ask');
+    get('find').disabled = true;
+    get('find').textContent = 'Looking…';
+    const answer = await send('/setup/channels/find', { body: form });
+    get('find').disabled = false;
+    get('find').textContent = 'Find channels';
+    if (!answer.ok) return problem('ask', answer.message);
+    if (!answer.groups.some(group => group.channels.length)) {
+      return problem('ask', 'Your provider has none of these under a name this app knows. Search for channels in the IPTV Me app on your TV instead.');
+    }
+    get('groups').replaceChildren(...answer.groups.flatMap(group => [
+      make('h2', '', group.label),
+      ...(group.channels.length ? group.channels.map(row)
+        : [make('p', 'none', group.key === 'local' ? "Nothing found. Go back and try a station's call letters." : 'Nothing found.')]),
+    ]));
+    problem('pick');
+    count();
+    show('pick');
+  };
+  get('groups').onchange = count;
+  get('back').onclick = () => show('ask');
+  get('more').onclick = () => { get('ask').reset(); show('ask'); };
+  get('pick').onsubmit = async event => {
+    event.preventDefault();
+    const chosen = ticked().map(({ name, number }) => ({ name, number }));
+    problem('pick');
+    get('add').disabled = true;
+    get('add').textContent = 'Adding…';
+    const answer = await send('/setup/channels', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(chosen) });
+    count();
+    if (!answer.ok) return problem('pick', answer.message);
+    get('added-message').textContent = answer.message;
+    show('added');
+  };
+})();
+</script>
+{% endblock %}
