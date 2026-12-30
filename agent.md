@@ -34,9 +34,10 @@ IPTV provider ──> IPTV Manager ──┬──> Plex, Jellyfin, Emby   (as a
 - [IPTV Me](https://github.com/dreed47/iptv-me) is optional: an Android TV app plus a small
   settings server. It needs IPTV Manager running with `STREAM_ENGINE=engine`. Set it up after
   this guide, with [its own agent.md](https://github.com/dreed47/iptv-me/blob/master/agent.md).
-- There is one channel lineup. In IPTV Me, a person can also search the provider's other channels and
-  keep some for themselves, which doesn't change the lineup. Plex, Jellyfin, Emby and IPTV Me all show it, so a change to it
-  changes all of them. TiviMate and similar apps use a separate filter.
+- There is one channel lineup, the house list. Plex, Jellyfin, Emby and IPTV Me all show it, so a
+  change to it changes all of them. TiviMate and similar apps use a separate filter.
+- In IPTV Me, an adult can also search the provider's other channels and keep some for their own
+  profile. That never changes the lineup. If they watch only in IPTV Me, the lineup can stay empty.
 - The provider allows a fixed number of streams at once, often one. Everyone in the house shares
   it, whichever player they use.
 

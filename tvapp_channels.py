@@ -92,16 +92,16 @@ def _channels(db_path: str, stamp: tuple | None) -> list[dict]:
         return kept[1]
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        rows = con.execute("SELECT name, group_title, url FROM channels").fetchall()
+        rows = con.execute("SELECT name, group_title, url, logo FROM channels").fetchall()
     finally:
         con.close()
     channels = []
-    for name, group, url in rows:
+    for name, group, url, logo in rows:
         match = alternates._URL.match(url or "")
         parts = split_name(name) if match else None
         if not parts or _ADULT_TAG.search(f"{parts['tag']} {group}") or _ADULT_NAME.search(name):
             continue
-        channels.append({"id": match.group(2), "name": name, "key": _key(parts["title"]), **parts})
+        channels.append({"id": match.group(2), "name": name, "key": _key(parts["title"]), "logo": logo, **parts})
     if stamp:
         _read[db_path] = (stamp, channels)
     return channels
@@ -109,7 +109,7 @@ def _channels(db_path: str, stamp: tuple | None) -> list[dict]:
 
 def _shown(channel: dict) -> dict:
     return {"id": channel["id"], "name": channel["name"], "title": channel["title"],
-            "tag": _SAME.get(channel["tag"], channel["tag"])}
+            "tag": _SAME.get(channel["tag"], channel["tag"]), "logo": channel["logo"]}
 
 
 def search(db_path: str, text: str, language: str = "en", limit: int = 40, stamp: tuple | None = None) -> list[dict]:

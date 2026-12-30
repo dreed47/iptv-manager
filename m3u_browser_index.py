@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS channels (
     tvg_name TEXT NOT NULL DEFAULT '',
     group_title TEXT NOT NULL DEFAULT '',
     prefix TEXT NOT NULL DEFAULT '',
-    url TEXT NOT NULL DEFAULT ''
+    url TEXT NOT NULL DEFAULT '',
+    logo TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_channels_group_id  ON channels(group_title, id);
 CREATE INDEX IF NOT EXISTS idx_channels_prefix_id ON channels(prefix, id);
@@ -97,7 +98,7 @@ def _index_conn(db_path: str):
 
 
 def _parse_m3u(file_path: str):
-    """Yield (display_name, tvg_name, group_title, prefix, url) for every channel entry.
+    """Yield (display_name, tvg_name, group_title, prefix, url, logo) for every channel entry.
 
     Parsing/prefix-detection logic is copied verbatim from what m3u_browser_data used to
     do inline, so indexed results are identical to the old per-request scan."""
@@ -144,7 +145,7 @@ def _parse_m3u(file_path: str):
                 if 1 < len(candidate) <= 6:
                     ch_prefix = candidate + " -"
 
-            yield (display_name, tvg_name, group_title, ch_prefix, url)
+            yield (display_name, tvg_name, group_title, ch_prefix, url, attrs.get("tvg-logo", "").strip())
 
 
 def _build_index(item_id: int, fingerprint: tuple) -> BrowserIndex:
@@ -169,22 +170,22 @@ def _build_index(item_id: int, fingerprint: tuple) -> BrowserIndex:
         conn.executescript(_INDEX_SCHEMA)
 
         batch = []
-        for display_name, tvg_name, group_title, ch_prefix, url in _parse_m3u(file_path):
+        for display_name, tvg_name, group_title, ch_prefix, url, logo in _parse_m3u(file_path):
             row_count += 1
             if group_title:
                 groups.add(group_title)
             if ch_prefix:
                 prefix_counts[ch_prefix] = prefix_counts.get(ch_prefix, 0) + 1
-            batch.append((row_count, display_name, tvg_name, group_title, ch_prefix, url))
+            batch.append((row_count, display_name, tvg_name, group_title, ch_prefix, url, logo))
             if len(batch) >= _BATCH_SIZE:
                 conn.executemany(
-                    "INSERT INTO channels (id, name, tvg_name, group_title, prefix, url) VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO channels (id, name, tvg_name, group_title, prefix, url, logo) VALUES (?,?,?,?,?,?,?)",
                     batch,
                 )
                 batch = []
         if batch:
             conn.executemany(
-                "INSERT INTO channels (id, name, tvg_name, group_title, prefix, url) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO channels (id, name, tvg_name, group_title, prefix, url, logo) VALUES (?,?,?,?,?,?,?)",
                 batch,
             )
 

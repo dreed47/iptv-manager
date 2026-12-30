@@ -40,7 +40,7 @@ class ChannelsTest(unittest.TestCase):
 
     def test_copies_become_one_entry_with_the_hd_copy_of_the_nearest_country(self):
         self.assertEqual(self.names("cnn"), ["US: CNN HD", "CA: CNN HD", "UK: CNN HD", "US: CNN BRASIL HD", "US: HLN BY CNN"])
-        self.assertEqual(search(self.path, "cnn")[0], {"id": "5", "name": "US: CNN HD", "title": "CNN", "tag": "US"})
+        self.assertEqual(search(self.path, "cnn")[0], {"id": "5", "name": "US: CNN HD", "title": "CNN", "tag": "US", "logo": ""})
 
     def test_other_languages_have_their_own_channels(self):
         self.assertEqual(self.names("cnn", language="fr")[0], "FR: CNN HD")

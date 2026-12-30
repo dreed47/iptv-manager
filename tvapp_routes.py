@@ -109,6 +109,11 @@ async def search_channels(
     return {"channels": public_channels(channels)}
 
 
+def _safe_logos(channels: list[dict | None], provider: Item) -> list[dict | None]:
+    private = [provider.username, provider.user_pass]
+    return [c and {**c, "logo": _picture(c["logo"], private)} for c in channels]
+
+
 @router.get("/channels/find")
 async def find_channels(
     q: str = Query(min_length=2, max_length=100),
@@ -117,9 +122,11 @@ async def find_channels(
     db: Session = Depends(get_db),
 ):
     """Live channels by name for a person to choose from: one entry for all copies of a channel."""
-    index = await _index(streaming_provider(db).id)
-    return {"channels": await asyncio.to_thread(
-        tvapp_channels.search, index.db_path, q, language, limit, tuple(index.fingerprint))}
+    provider = streaming_provider(db)
+    index = await _index(provider.id)
+    found = await asyncio.to_thread(
+        tvapp_channels.search, index.db_path, q, language, limit, tuple(index.fingerprint))
+    return {"channels": _safe_logos(found, provider)}
 
 
 class KeptChannel(BaseModel):
@@ -134,9 +141,11 @@ class KeptChannels(BaseModel):
 @router.post("/channels/current")
 async def current_channels(kept: KeptChannels, db: Session = Depends(get_db)):
     """The numbers that channels kept earlier have now, in the same order. None for one that is gone."""
-    index = await _index(streaming_provider(db).id)
-    return {"channels": await asyncio.to_thread(
-        tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))}
+    provider = streaming_provider(db)
+    index = await _index(provider.id)
+    now = await asyncio.to_thread(
+        tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))
+    return {"channels": _safe_logos(now, provider)}
 
 
 @router.post("/channels/guide")

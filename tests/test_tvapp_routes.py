@@ -72,6 +72,26 @@ class TvAppTest(unittest.TestCase):
         now = self.client.post("/api/tv/channels/current", json=kept).json()["channels"]
         self.assertEqual([now[0]["id"], now[1]], ["606181", None])
 
+    def test_a_channel_comes_with_its_logo_but_never_with_the_login(self):
+        with open(os.path.join(self.dir.name, "xtream_playlist_7.m3u"), "w") as f:
+            f.write(f"""#EXTM3U
+#EXTINF:-1 tvg-name="US: GARDEN" tvg-logo="http://pictures.test/garden.png?size=2" group-title="US",US: GARDEN
+{BASE}1.ts
+#EXTINF:-1 tvg-name="US: GARDEN TWO" tvg-logo="http://provider.test/person/secret/2.png" group-title="US",US: GARDEN TWO
+{BASE}2.ts
+#EXTINF:-1 tvg-name="US: GARDEN THREE" tvg-logo="file:///etc/passwd" group-title="US",US: GARDEN THREE
+{BASE}3.ts
+#EXTINF:-1 tvg-name="US: GARDEN FOUR" group-title="US",US: GARDEN FOUR
+{BASE}4.ts
+""")
+        m3u_browser_index._cache.clear()
+        found = self.client.get("/api/tv/channels/find", params={"q": "garden"}).json()["channels"]
+        logos = {"1": "http://pictures.test/garden.png?size=2", "2": "", "3": "", "4": ""}
+        self.assertEqual({c["id"]: c["logo"] for c in found}, logos)
+        kept = {"channels": [{"id": c["id"], "name": c["name"]} for c in found]}
+        now = self.client.post("/api/tv/channels/current", json=kept).json()["channels"]
+        self.assertEqual({c["id"]: c["logo"] for c in now}, logos)
+
     def test_the_guide_of_kept_channels_uses_the_guide_offset(self):
         with mock.patch.object(tvapp_routes.tvapp_guide, "listings", return_value=[[{"title": "News"}], []]) as listings, \
                 mock.patch.object(tvapp_routes, "get_app_config", return_value="-2"):

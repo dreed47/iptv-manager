@@ -106,6 +106,21 @@ The app generates a custom XMLTV file at `http://<your-ip>:5005/epg.xml` that ca
 
 **Channels added in the iptv-me TV app** get their listings separately, from the same XMLTV sources and from your provider's own guide. They never enter `/epg.xml`, so Plex and Jellyfin don't see them. The first listings can take a minute or two after a start, because large guides are downloaded and stored in `m3u_files/tvapp_guide_*.db`. A channel with no certain match gets no listings.
 
+## Who sees which channels
+
+The channels you pick here are the **house list**. Everyone in the house gets it, in every player.
+
+| Where you watch | What you see |
+| --- | --- |
+| Plex, Jellyfin, Emby | The house list |
+| IPTV Me | The house list, plus the channels that each adult profile adds from **Search**. A kids profile sees only what a parent allows |
+| TiviMate and similar apps | Your provider's channels, after the filter on the provider's page |
+
+A channel that someone adds in IPTV Me belongs to that profile. It never changes the house list, Plex, Jellyfin
+or Emby. If you later put the same channel in the house list, IPTV Me shows it once, with your number and logo.
+
+If you watch only in IPTV Me, the house list can stay empty.
+
 ## Channel Numbers
 
 Channel numbers flow through the entire stack so what you see in your IPTV app matches what appears in Plex/Jellyfin/Emby.
@@ -202,7 +217,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |
 | `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
-| `tvapp_channels.py` | Finds channels anywhere in the provider's list for the iptv-me TV app, and finds one again after the provider renumbers it |
+| `tvapp_channels.py` | Finds channels anywhere in the provider's list, with their logos, for the iptv-me TV app, and finds one again after the provider renumbers it |
 | `tvapp_guide.py` | TV listings for the channels added in the iptv-me TV app, kept apart from `/epg.xml` |
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
