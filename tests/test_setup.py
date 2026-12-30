@@ -42,7 +42,8 @@ class TypedLogin(unittest.TestCase):
 
 class Answers(unittest.TestCase):
     def ask(self, *replies, **form):
-        with mock.patch.object(provider_setup, "_ask", side_effect=replies) as asked:
+        with mock.patch.object(provider_setup, "_ask", side_effect=replies) as asked, \
+                mock.patch.object(provider_setup, "_ASK_AGAIN", 0):
             result, login = provider_setup.check(**{**FORM, **form})
         self.asked = asked.call_count
         self.assertNotIn(SECRET, json.dumps(result))
@@ -55,7 +56,7 @@ class Answers(unittest.TestCase):
             (requests.exceptions.ConnectionError(f"http://provider.test/{SECRET}"), "Nothing answers"),
             (requests.exceptions.InvalidURL("bad"), "doesn't work"),
             (answer(401, ""), "refused this login"), (answer(503, ""), "has a problem"), (answer(429, ""), "has a problem"),
-            (answer(404, "not here"), "isn't an IPTV login"), (answer(200, "<html>"), "isn't an IPTV login"),
+            (answer(200, "<html>"), "isn't an IPTV login"),
             (answer(200, "[]"), "isn't an IPTV login"), (answer(200, "{}"), "isn't an IPTV login"),
             (answer(auth=0), "Wrong username or password"), (answer(auth="0"), "Wrong username or password"),
             (answer(status="Expired"), "ended"), (answer(exp_date="1600000000"), "ended on September"),
@@ -64,6 +65,12 @@ class Answers(unittest.TestCase):
             result, _ = self.ask(reply)
             self.assertFalse(result["ok"])
             self.assertIn(words, result["message"])
+
+    def test_not_found_is_asked_twice(self):
+        missing = answer(404, "not here")
+        self.assertIn("isn't an IPTV login", self.ask(missing, missing)[0]["message"])
+        self.assertEqual(self.asked, 2)
+        self.assertTrue(self.ask(missing, answer())[0]["ok"])
 
     def test_missing_parts_ask_nobody(self):
         for form in ({"server": ""}, {"server": "["}, {"username": " "}, {"password": ""}):
@@ -99,7 +106,7 @@ class SetupCase(PagesCase):
         for name in os.listdir(self.dir):
             if name.endswith(".m3u"):
                 os.remove(os.path.join(self.dir, name))
-        for name, value in (("_problem", ""), ("_step", ""), ("_running", False)):
+        for name, value in (("_problem", ""), ("_step", ""), ("_running", False), ("_again", False), ("_WAITS", (0, 0))):
             patch = mock.patch.object(provider_setup, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -178,6 +185,19 @@ class FirstSetup(SetupCase):
         with self.fetch():
             self.assertEqual(self.client.post("/setup/retry", follow_redirects=False).status_code, 303)
             self.assertEqual(self.finish()["state"], "done")
+
+    def test_a_short_no_is_tried_again(self):
+        good, seen = [False, False, True], []
+
+        def run(item_id, db, on_step):
+            seen.append(provider_setup.progress()["again"])
+            with self.fetch(works=good.pop(0)):
+                return provider_setup.do_fetch_m3u(item_id, db, on_step=on_step)
+        with mock.patch.object(provider_setup, "do_fetch_m3u", side_effect=run):
+            self.save()
+            status = self.finish()
+        self.assertEqual((status["state"], status["problem"], status["again"]), ("done", "", False))
+        self.assertEqual(seen, [False, True, True])
 
     def test_a_changed_login_replaces_the_failed_one(self):
         with self.fetch(works=False):

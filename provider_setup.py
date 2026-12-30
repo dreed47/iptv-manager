@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import threading
+import time
 import urllib.parse
 from dataclasses import dataclass
 
@@ -25,6 +26,8 @@ STATE, PROVIDER = "setup_state", "setup_provider_id"
 GETTING, FAILED, DONE = "getting", "failed", "done"
 STEPS = ("signin", "live", "movie", "series", "saving", "guide")
 _TIMEOUT = 15           # seconds
+_ASK_AGAIN = 3          # seconds
+_WAITS = (5, 15, 30)    # seconds before each new try of the first download
 _STREAMS_MAX = 50
 _ANSWER_MAX = 1_000_000  # bytes
 
@@ -106,6 +109,9 @@ def check(server: str, username: str, password: str) -> tuple[dict, Login]:
                 raise
             login.server = login.server.replace("http://", "https://", 1)
             code, body = _ask(login)
+        if code == 404:     # some providers answer this when asked twice in a row
+            time.sleep(_ASK_AGAIN)
+            code, body = _ask(login)
     except requests.exceptions.Timeout:
         return _no("The provider didn't answer in time. Check the address and the number after the colon, or try again in a few minutes."), login
     except requests.exceptions.ConnectionError as error:
@@ -162,6 +168,7 @@ _running = False
 _step = ""
 _counts: dict[str, int] = {}
 _problem = ""
+_again = False          # the provider said no, and the download tries again
 
 
 def _playlist(item_id: int) -> str:
@@ -223,8 +230,8 @@ def save_provider(login: Login, answer: dict, streams: int) -> bool:
 
 def _start(item_id: int) -> None:
     """The caller holds the lock."""
-    global _running, _step, _problem
-    _running, _step, _problem = True, STEPS[0], ""
+    global _running, _step, _problem, _again
+    _running, _step, _problem, _again = True, STEPS[0], "", False
     _counts.clear()
     threading.Thread(target=_run, args=(item_id,), name="first-setup", daemon=True).start()
 
@@ -250,23 +257,37 @@ def retry() -> None:
 
 
 def _on_step(step: str, **counts) -> None:
-    global _step
-    _step = step
+    global _step, _again
+    _step, _again = step, False
     _counts.update(counts)
 
 
+def _download(item_id: int) -> str:
+    """One try. What went wrong, or nothing."""
+    with SessionLocal() as db:
+        ok, message, _ = do_fetch_m3u(item_id, db, on_step=_on_step)
+    if not ok:
+        logger.warning(f"First setup: {redact(message)}")
+        return "Your provider didn't send its channel list. This is often short-lived."
+    if not _has_channels(item_id):
+        return "Your provider sent an empty channel list. This is often short-lived."
+    return ""
+
+
 def _run(item_id: int) -> None:
-    global _running, _problem
+    global _running, _problem, _step, _again
     problem = ""
     try:
-        with SessionLocal() as db:
-            ok, message, _ = do_fetch_m3u(item_id, db, on_step=_on_step)
-        if not ok:
-            logger.warning(f"First setup: {redact(message)}")
-            problem = "Your provider didn't send its channel list. This is often short-lived."
-        elif not _has_channels(item_id):
-            problem = "Your provider sent an empty channel list. This is often short-lived."
-        else:
+        problem = _download(item_id)
+        # The login was just checked, so a no is most likely a provider that wants a pause.
+        for wait in _WAITS:
+            if not problem:
+                break
+            _counts.clear()
+            _step, _again = STEPS[0], True
+            time.sleep(wait)
+            problem = _download(item_id)
+        if not problem:
             run_hdhr_playlist_build()
     except Exception as error:
         logger.exception("First setup failed")
@@ -285,5 +306,5 @@ def progress() -> dict:
         where, _ = state(db)
     if _running:
         where = GETTING
-    return {"state": where, "step": _step, "counts": dict(_counts),
+    return {"state": where, "step": _step, "counts": dict(_counts), "again": _running and _again,
             "problem": _problem or ("Getting your channels didn't finish." if where == FAILED else "")}

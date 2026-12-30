@@ -38,6 +38,7 @@
       <li data-step="saving">Save the lists</li>
       <li data-step="guide">TV guide</li>
     </ul>
+    <p class="lead" id="again" role="status" hidden>Your provider needs a short pause. Trying again by itself.</p>
     <div class="answer" id="problem" role="alert" hidden></div>
     <div class="buttons" id="failed" hidden>
       <form method="post" action="/setup/retry"><button class="btn btn-primary">Try again</button></form>
@@ -59,11 +60,12 @@
     rows.forEach((row, i) => {
       row.className = i < at ? 'ready' : (i === at && !failed ? 'now' : '');
       const count = status.counts[row.dataset.step];
-      if (count !== undefined) row.querySelector('b').textContent = count.toLocaleString();
+      row.querySelector('b').textContent = count === undefined ? '' : count.toLocaleString();
     });
     get('title').textContent = done ? 'Your channels are here' : failed ? "That didn't work" : 'Getting your channels';
     get('lead').textContent = done ? 'The lists update by themselves every day.' : get('lead').textContent;
     get('lead').hidden = failed;
+    get('again').hidden = !status.again;
     get('problem').textContent = status.problem;
     get('problem').hidden = !failed;
     get('failed').hidden = !failed;
