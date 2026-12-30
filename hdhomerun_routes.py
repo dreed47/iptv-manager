@@ -75,13 +75,27 @@ def get_provider_session(item_id: int) -> requests.Session:
         return session
 
 
+# A movie player with a full buffer stops reading for a while and goes on playing, so an open title
+# counts as playing for this long after its last data. After that it is paused.
+_TITLE_QUIET_SECONDS = 300
+
+
+def is_playing(s: dict, now: float) -> bool:
+    """Whether a session still uses its provider connection for someone who is watching."""
+    quiet = max(_TITLE_QUIET_SECONDS, _SESSION_STALE_SECONDS) if s.get("title_open") else _SESSION_STALE_SECONDS
+    return not s.get("killed") and s.get("last_chunk_at", 0) >= now - quiet
+
+
 def _purge_stale_sessions():
-    """Background thread: remove sessions with no recent chunk activity from the dict."""
+    """Background thread: remove sessions with no recent chunk activity from the dict.
+
+    An open movie or episode stays, however quiet: it removes itself when its connection closes."""
     while True:
         time.sleep(_SESSION_STALE_SECONDS)
         cutoff = time.time() - _SESSION_STALE_SECONDS
         with _active_streams_lock:
-            stale = [sid for sid, s in _active_streams.items() if s["last_chunk_at"] < cutoff]
+            stale = [sid for sid, s in _active_streams.items()
+                     if s["last_chunk_at"] < cutoff and not s.get("title_open")]
             for sid in stale:
                 _active_streams.pop(sid, None)
         if stale:
@@ -93,10 +107,12 @@ threading.Thread(target=_purge_stale_sessions, daemon=True, name="session-purge"
 
 
 def _live_streams() -> list[dict]:
-    """Return sessions that have had recent activity (not stale)."""
+    """Return sessions that have had recent activity (not stale), and every open movie or episode,
+    paused ones too."""
     cutoff = time.time() - _SESSION_STALE_SECONDS
     with _active_streams_lock:
-        return [s for s in _active_streams.values() if s["last_chunk_at"] >= cutoff]
+        return [s for s in _active_streams.values()
+                if s["last_chunk_at"] >= cutoff or (s.get("title_open") and not s.get("killed"))]
 
 
 def get_active_stream_count() -> int:
@@ -180,12 +196,10 @@ def try_admit_session(client_ip: str, new_channel: str, item_id: int | None,
                 s["killed"] = True
                 killed_sessions.append((sid, old_ch, s))
         # Count unique OTHER IPs as viewer slots (current IP always = 1 slot regardless of N connections)
-        cutoff = now - _SESSION_STALE_SECONDS
         other_ips: set[str] = {
             s["client_ip"]
             for s in _active_streams.values()
-            if not s.get("killed")
-            and s.get("last_chunk_at", 0) >= cutoff
+            if is_playing(s, now)
             and (item_id is None or s.get("item_id") == item_id)
             and s.get("client_ip") != client_ip
         }

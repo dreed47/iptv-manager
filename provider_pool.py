@@ -161,7 +161,7 @@ async def accounts(db, home) -> list[Account]:
 # --- Which account is free ----------------------------------------------------------------------
 
 # Movies and episodes with an open provider connection: session id -> (account id, client, title).
-# A paused title sends nothing and soon stops counting as active, yet it still holds its connection.
+# A paused title sends nothing and in time stops counting as playing, yet it still holds its connection.
 _open_titles: dict[str, tuple[int, str, str]] = {}
 _open_lock = threading.Lock()
 
@@ -192,11 +192,11 @@ def _uses(account: Account, client_ip: str) -> _Use:
             use.others_live += 1
         elif viewers:
             use.own_live += 1
-    cutoff = time.time() - hdhr._SESSION_STALE_SECONDS
+    now = time.time()
     with hdhr._active_streams_lock:
         active = {
             sid: s for sid, s in hdhr._active_streams.items()
-            if s.get("item_id") == account.id and not s.get("killed") and s.get("last_chunk_at", 0) >= cutoff
+            if s.get("item_id") == account.id and hdhr.is_playing(s, now)
         }
     use.others_titles = len({s["client_ip"] for s in active.values() if s["client_ip"] != client_ip})
     use.own_titles = len({s.get("channel_name") for s in active.values() if s["client_ip"] == client_ip})

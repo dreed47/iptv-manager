@@ -1381,8 +1381,11 @@ def _get_or_create_hub(item_id: int, stream_id: int, source_url: str, channel_na
 # Stream proxy endpoints
 # ---------------------------------------------------------------------------
 
-def _register_session(session_id: str, channel_name: str, client_ip: str, user_agent: str, item_id):
-    """Eagerly register a session in _active_streams before the generator starts."""
+def _register_session(session_id: str, channel_name: str, client_ip: str, user_agent: str, item_id,
+                      title_open: bool = False):
+    """Eagerly register a session in _active_streams before the generator starts.
+
+    title_open is for a movie or episode, whose session lasts until its connection closes."""
     with _active_streams_lock:
         _active_streams[session_id] = {
             "session_id": session_id,
@@ -1395,6 +1398,7 @@ def _register_session(session_id: str, channel_name: str, client_ip: str, user_a
             "last_chunk_at": time.time(),
             "bytes_sent": 0,
             "killed": False,
+            "title_open": title_open,
         }
 
 
@@ -1792,7 +1796,7 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
 
     client_ip = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent", "unknown")
-    _register_session(session_id, stream_label, client_ip, user_agent, item_id)
+    _register_session(session_id, stream_label, client_ip, user_agent, item_id, title_open=True)
     provider_pool.title_opened(session_id, item_id, client_ip, stream_label)
     status_code = resp.status_code
     first_resp = resp
