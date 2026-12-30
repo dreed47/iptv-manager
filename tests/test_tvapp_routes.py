@@ -72,6 +72,14 @@ class TvAppTest(unittest.TestCase):
         now = self.client.post("/api/tv/channels/current", json=kept).json()["channels"]
         self.assertEqual([now[0]["id"], now[1]], ["606181", None])
 
+    def test_the_guide_of_kept_channels_uses_the_guide_offset(self):
+        with mock.patch.object(tvapp_routes.tvapp_guide, "listings", return_value=[[{"title": "News"}], []]) as listings, \
+                mock.patch.object(tvapp_routes, "get_app_config", return_value="-2"):
+            kept = {"channels": [{"id": "1", "name": "US: A"}, {"id": "2", "name": "US: B"}]}
+            reply = self.client.post("/api/tv/channels/guide", json=kept)
+        self.assertEqual(reply.json(), {"channels": [[{"title": "News"}], []]})
+        listings.assert_called_once_with(7, ["US: A", "US: B"], -2)
+
     def test_index_is_built_in_the_temp_folder(self):
         self.client.get("/api/tv/channels?search=nfl")
         self.assertTrue(m3u_browser_index._cache[7].db_path.startswith(self.dir.name))

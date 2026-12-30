@@ -27,6 +27,7 @@ import m3u_browser_index
 import provider_pool
 import tvapp_catalog
 import tvapp_channels
+import tvapp_guide
 import xtream_server_routes as xtream
 from models import Item, get_app_config, get_db
 from streaming import alternates, output_ts
@@ -136,6 +137,18 @@ async def current_channels(kept: KeptChannels, db: Session = Depends(get_db)):
     index = await _index(streaming_provider(db).id)
     return {"channels": await asyncio.to_thread(
         tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))}
+
+
+@router.post("/channels/guide")
+async def kept_channels_guide(kept: KeptChannels, db: Session = Depends(get_db)):
+    """Coming shows of channels kept by the TV app, in the same order. Empty for one without listings.
+
+    The first request after a start or a day can take a minute, while the listings are downloaded.
+    """
+    offset = get_app_config(db, "epg_time_offset_hours")
+    return {"channels": await asyncio.to_thread(
+        tvapp_guide.listings, streaming_provider(db).id, [c.name for c in kept.channels],
+        int(offset) if offset is not None else config.EPG_TIME_OFFSET_HOURS)}
 
 
 @router.get("/channels/{number}/stream")

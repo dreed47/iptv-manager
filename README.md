@@ -104,6 +104,8 @@ The app generates a custom XMLTV file at `http://<your-ip>:5005/epg.xml` that ca
 
 **Loop/replay channels** (e.g., `24/7: THE BIG BANG THEORY`) are never matched against the EPG source — their broadcast schedule wouldn't align with a 24/7 loop stream — and always receive placeholder entries.
 
+**Channels added in the iptv-me TV app** get their listings separately, from the same XMLTV sources and from your provider's own guide. They never enter `/epg.xml`, so Plex and Jellyfin don't see them. The first listings can take a minute or two after a start, because large guides are downloaded and stored in `m3u_files/tvapp_guide_*.db`. A channel with no certain match gets no listings.
+
 ## Channel Numbers
 
 Channel numbers flow through the entire stack so what you see in your IPTV app matches what appears in Plex/Jellyfin/Emby.
@@ -201,6 +203,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `library_routes.py` | Movies/series picker routes (`/library`) |
 | `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
 | `tvapp_channels.py` | Finds channels anywhere in the provider's list for the iptv-me TV app, and finds one again after the provider renumbers it |
+| `tvapp_guide.py` | TV listings for the channels added in the iptv-me TV app, kept apart from `/epg.xml` |
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
