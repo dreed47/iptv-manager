@@ -128,15 +128,16 @@ def get_base_url(request: Request) -> str:
 
 
 @router.post("/network_address")
-async def save_network_address(host: str = Form("")):
+async def save_network_address(host: str = Form(""), page: str = Form("")):
     """Keep the address a person gives for this computer. HDHR_ADVERTISE_HOST in .env wins over it."""
+    back = "/setup/tv" if page == "tv" else "/"
     if not network_address.is_automatic():
-        return RedirectResponse(url="/?error=The address is set in .env (HDHR_ADVERTISE_HOST). Change it there.", status_code=303)
+        return RedirectResponse(url=f"{back}?error=The address is set in .env (HDHR_ADVERTISE_HOST). Change it there.", status_code=303)
     address = network_address.clean(host)
     if not address:
-        return RedirectResponse(url="/?error=That is not an address. Example: 192.168.1.50", status_code=303)
+        return RedirectResponse(url=f"{back}?error=That is not an address. Example: 192.168.1.50", status_code=303)
     await asyncio.to_thread(network_address.save, address)
-    return RedirectResponse(url="/?success=Players now use this address", status_code=303)
+    return RedirectResponse(url=f"{back}?success=Players now use this address", status_code=303)
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, error: str = None, success: str = None):

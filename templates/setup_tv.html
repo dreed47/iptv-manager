@@ -1,0 +1,83 @@
+{% extends "base_slim.html" %}
+{% block title %}Connect your TV{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}Connect your TV{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 640px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    .setup ol { margin: 0; padding-left: 1.4em; }
+    .setup ol > li { padding: 0 0 18px 4px; line-height: 1.5; }
+    .setup h2 { font-size: 1.05rem; margin: 0 0 4px; }
+    .copy { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+    .copy code { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; line-height: 1.4; }
+    .setup details p { margin-top: 8px; }
+{% endblock %}
+{% macro copy(text, label) %}<div class="copy"><code>{{ text }}</code><button class="btn btn-outline" type="button" data-copy="{{ text }}" aria-label="Copy {{ label }}">Copy</button></div>{% endmacro %}
+{% block content %}
+<div class="setup">
+  {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
+  {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
+  {% include "_address_question.html" %}
+  {% if known %}
+  <div class="card">
+    <h1>Connect your TV</h1>
+    <p class="lead">You watch in IPTV Me, an app for Android TV and Google TV. It has a small server of its own, for favorites and profiles.</p>
+    <p><strong>This app's address</strong>, which IPTV Me asks for:</p>
+    {{ copy(address, "this app's address") }}
+  </div>
+
+  <div class="card">
+    <h1>The easy way</h1>
+    <p>Open an AI agent that can run commands on the computer where this app runs, such as Claude Code. Paste this. It does all the steps with you.</p>
+    {{ copy("Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md and set up IPTV Me for me. My IPTV Manager already runs at " ~ address ~ ". Ask me what you need to know first.", "the text for the agent") }}
+  </div>
+
+  <div class="card">
+    <h1>Do it yourself</h1>
+    <ol style="margin-top: 14px;">
+      <li><h2>Install the IPTV Me server</h2>
+        Use the computer where this app runs. <a href="https://github.com/dreed47/iptv-me/blob/master/server/README.md#run" target="_blank" rel="noopener">See how to install it</a>.</li>
+      <li><h2>Tell it where this app is</h2>
+        Open <a href="http://{{ host }}:5110" target="_blank" rel="noopener">http://{{ host }}:5110</a>. Under <strong>Sources</strong>, enter this app's address from the top of this page.</li>
+      <li><h2>Put IPTV Me on the TV</h2>
+        It needs Android 9 or later. <a href="https://github.com/dreed47/iptv-me/blob/master/agent.md#step-6-install-it-on-the-tv" target="_blank" rel="noopener">See how to install it</a>.</li>
+      <li><h2>Open IPTV Me on the TV</h2>
+        It asks for the address of its server. Type this:
+        {{ copy(host, "the address for the TV") }}</li>
+    </ol>
+  </div>
+
+  <details class="card fold">
+    <summary>Use Plex, Jellyfin or Emby</summary>
+    <p>Add an HDHomeRun tuner, and enter this app's address. For the TV guide, use this address:</p>
+    {{ copy(address ~ "/epg.xml", "the TV guide address") }}
+  </details>
+  {% endif %}
+  <div class="buttons"><a class="btn btn-success" href="/">Go to Home</a></div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+  // The clipboard needs https, which a home server seldom has. Then select the text instead, so one key copies it.
+  document.querySelectorAll('[data-copy]').forEach(button => {
+    button.onclick = async () => {
+      let done = false;
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        done = true;
+      } catch (error) {
+        getSelection().selectAllChildren(button.previousElementSibling);
+        try { done = document.execCommand('copy'); } catch (refused) { /* the text stays selected */ }
+      }
+      button.textContent = done ? 'Copied' : 'Selected';
+      setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    };
+  });
+</script>
+{% endblock %}

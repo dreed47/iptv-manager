@@ -1,0 +1,117 @@
+{% extends "base_slim.html" %}
+{% block title %}Try a channel{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}Try a channel{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 640px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); display: block; }
+    .answer { border-left: 4px solid var(--border); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 12px 0 0; line-height: 1.5; }
+    .answer.good { border-color: var(--success); }
+    .answer.bad { border-color: var(--danger); }
+    .channels { list-style: none; margin: 16px 0 0; padding: 0; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+    .channels li + li { border-top: 1px solid var(--border); }
+    .channels button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+    .channels button:hover { background: var(--bg); }
+    .channels button[aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--primary); font-weight: 600; }
+    .channels .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .channels .number { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+{% endblock %}
+{% block content %}
+<div class="setup">
+  <div class="card">
+    <h1>Try a channel</h1>
+    <p class="lead">Pick a channel to play it here. If it plays, your provider works. This uses one of your provider's streams until you leave this page.</p>
+    <video id="video" controls playsinline disableremoteplayback hidden></video>
+    <div class="answer" id="answer" role="status" hidden></div>
+    <ul class="channels">
+      {% for channel in channels %}<li><button type="button" data-number="{{ channel.number }}" aria-pressed="false"><span class="name">{{ channel.name }}</span><span class="number">{{ channel.number }}</span></button></li>
+      {% endfor %}
+    </ul>
+    <div class="buttons">
+      <a class="btn btn-outline" id="next" href="/setup/tv">Skip</a>
+      <button class="btn btn-outline" type="button" id="stop" hidden>Stop</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js" integrity="sha384-5dPBQ3PLXPelLRMInb+61xzr8qJPwwZaSe8wEUC/p2ffPpuXjjjUPS9OHUHdZkV8" crossorigin="anonymous"></script>
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const video = get('video'), buttons = [...document.querySelectorAll('.channels button')];
+  const NOT_PLAYING = "This channel isn't playing right now. Try another one.";
+  const CANT_SHOW = "This browser can't show this channel. The TV app probably can. Try another one here.";
+  const SLOW = 40000;
+  let player = null, timer = null;
+
+  function say(text, kind) {
+    get('answer').textContent = text || '';
+    get('answer').className = 'answer ' + (kind || '');
+    get('answer').hidden = !text;
+  }
+  function stop() {
+    clearTimeout(timer);
+    const old = player;
+    player = null;
+    if (old) old.destroy();
+    video.hidden = get('stop').hidden = true;
+    for (const button of buttons) button.setAttribute('aria-pressed', 'false');
+  }
+  function fail(text) {
+    stop();
+    say(text, 'bad');
+  }
+  function reason(type, detail, info) {
+    if (type === mpegts.ErrorTypes.MEDIA_ERROR) return CANT_SHOW;
+    if (info && info.code === 409) return "All of your provider's streams are in use. Stop another player, wait a minute, and try again.";
+    return NOT_PLAYING;
+  }
+  function play(button) {
+    stop();
+    if (!window.mpegts) return say("The player didn't load. Check this device's internet connection and reload the page, or skip this step.", 'bad');
+    if (!mpegts.getFeatureList().mseLivePlayback) return say("This browser can't play live TV. Open this page on a computer, or skip this step.", 'bad');
+    button.setAttribute('aria-pressed', 'true');
+    say('Starting… This can take half a minute.');
+    video.hidden = get('stop').hidden = false;
+    const mine = player = mpegts.createPlayer({
+      type: 'mpegts', isLive: true, url: location.origin + '/setup/try/' + encodeURIComponent(button.dataset.number) + '?cushion=0',
+    });
+    mine.on(mpegts.Events.ERROR, (...why) => { if (mine === player) fail(reason(...why)); });
+    let arriving = false;
+    mine.on(mpegts.Events.STATISTICS_INFO, info => { if (info.speed > 0) arriving = true; });
+    mine.on(mpegts.Events.LOADING_COMPLETE, () => { if (mine === player) fail(NOT_PLAYING); });
+    mine.attachMediaElement(video);
+    mine.load();
+    // The browser may refuse to start by itself. The video then shows its own play button.
+    Promise.resolve(mine.play()).catch(error => {
+      if (mine === player && error.name === 'NotAllowedError') say('Press play on the video.');
+    });
+    timer = setTimeout(() => { if (mine === player) fail(arriving ? CANT_SHOW : NOT_PLAYING); }, SLOW);
+    video.scrollIntoView({ block: 'nearest' });
+  }
+
+  let from = null;
+  video.addEventListener('emptied', () => { from = null; });
+  video.addEventListener('timeupdate', () => {
+    if (!player || !video.videoWidth) return;
+    if (from === null) from = video.currentTime;
+    if (video.currentTime - from < 1 || get('answer').classList.contains('good')) return;
+    clearTimeout(timer);
+    say('It works. Continue to connect your TV.', 'good');
+    get('next').textContent = 'Continue';
+    get('next').className = 'btn btn-success';
+  });
+  for (const button of buttons) button.onclick = () => play(button);
+  get('stop').onclick = () => { stop(); say(''); };
+  addEventListener('pagehide', stop);
+})();
+</script>
+{% endblock %}

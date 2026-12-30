@@ -2,17 +2,22 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Form
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 import channel_picker
+import config
+import hdhomerun_routes
 import m3u_browser_index
+import network_address
 import provider_page
 import provider_setup
 import tvapp_routes
-from models import SessionLocal
+from models import SessionLocal, get_db
 from simple_view import templates
+from streaming.browser_ts import BrowserResponse
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -133,3 +138,36 @@ async def add_channels(chosen: list[Chosen], background_tasks: BackgroundTasks):
         background_tasks.add_task(routes._do_epg_refresh)
     words = f"{added} channel{'' if added == 1 else 's'} added. The TV guide follows in a few minutes."
     return {"ok": True, "added": added, "message": words if added else "Those channels were already there."}
+
+
+@router.get("/setup/try", response_class=HTMLResponse)
+def try_page(db: Session = Depends(get_db)):
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    channels = [{"number": c["GuideNumber"], "name": c["GuideName"]} for c in hdhomerun_routes.load_channel_lineup(db)]
+    if not channels:
+        return RedirectResponse("/setup/tv", status_code=303)
+    return HTMLResponse(templates.get_template("setup_try.html").render({"channels": channels}))
+
+
+@router.get("/setup/try/{number:path}")
+async def try_channel(number: str, request: Request, db: Session = Depends(get_db)):
+    """The channel for this browser. The page only sees the status: 409 means every stream is in use."""
+    try:
+        source = await hdhomerun_routes.stream_channel(number, request, 0, db)
+    except HTTPException as exc:
+        busy = exc.status_code == 429 or "in use" in str(exc.detail)
+        raise HTTPException(status_code=409 if busy else 502, detail=exc.detail)
+    return BrowserResponse(source)
+
+
+@router.get("/setup/tv", response_class=HTMLResponse)
+def tv_page(request: Request, error: str = "", success: str = ""):
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    host_header = request.headers.get("host")
+    network_address.learn(host_header)
+    return HTMLResponse(templates.get_template("setup_tv.html").render({
+        "address": config.ADVERTISED_BASE_URL, "host": config.HDHR_ADVERTISE_HOST, "known": network_address.is_known(),
+        "address_question": network_address.question(host_header), "address_page": "tv",
+        "error": error, "success": success}))
