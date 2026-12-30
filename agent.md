@@ -68,9 +68,10 @@ can't find out. Send one numbered list, with your suggested answers:
 3. What do you watch on: Plex, Jellyfin, Emby, an IPTV app, an Android TV with IPTV Me?
    On which computer does Plex, Jellyfin or Emby run?
 4. Which country and language? Which city, for local channels?
-5. What do you like: news, sports (which teams), movies, kids, documentaries, home and food,
-   music? Default: the starter list in step 4.
-6. Do you want movies and series too, or only live TV? Default: only live TV for now.
+5. What do you like: news, sports, shows, movies, kids, learning, home and food, music?
+   Default: all of them. They can change this on the page in step 4.
+6. For Jellyfin only: do you want movies and series there too? Default: later. IPTV Me has them
+   without any setup.
 
 ## Step 2: Install
 
@@ -145,15 +146,12 @@ If the container can't start because of `/dev/net/tun`, see the OpenVPN section 
 3. Get the provider's number from the list on `$BASE/providers`: links look like `/providers/1`. Take only
    the number from the page. The examples below use 1.
 
-On the page, the user can then pick channels by kind and by city at `$BASE/setup/channels`. That list is
-for the United States, and skipping it is fine. Step 4 adds channels from here.
+The page then goes on by itself to picking channels, which is step 4.
 
-After that, `$BASE/setup/try` plays an added channel in the browser, which proves that the provider's
-streams work. `$BASE/setup/tv` shows the exact address to give to IPTV Me, Plex, Jellyfin or Emby.
-
-A new install shows Simple view: a short menu with Home, Channels, Movies and series, and Provider.
-**Show everything** on the Home page brings back every page and setting. Pages named later in this
-guide open by address in both views.
+A new install shows Simple view: a short menu with **Home**, **Channels**, **Movies and series**, and
+**Provider**. **Show everything** on **Home** brings back every page and setting. Pages named later in
+this guide open by address in both views. When you tell the user where to click, use Simple view's
+names, and don't send them to the full view for something that is in the short menu.
 
 If the install already has a provider, `$BASE/` opens the Home page instead. Use that provider, or
 add another one at `$BASE/providers/new`.
@@ -163,9 +161,21 @@ index is being built: wait and try again.
 
 ## Step 4: Build the channel lineup
 
-This is the part that saves the user the most work. The names differ by provider, so search for
-each one; never guess a name.
+### In the United States: use the page
 
+1. Send the user to `$BASE/setup/channels`. They tick kinds, type their city, click **Find channels**,
+   untick what they don't want, and save. It only adds: channels that are already there stay.
+2. Ask if a channel they care about is missing, such as a regional sports channel or a small local
+   station. Add those yourself: see [Choose and save](#choose-and-save).
+3. If they watch only in IPTV Me, they can skip all of this and add channels on the TV.
+
+**Check:** `$BASE/lineup.json` lists the channels.
+
+If the user wants you to pick for them, or lives in another country, do it yourself as follows.
+
+### Find channels yourself
+
+The names differ by provider, so search for each one; never guess a name.
 Search with this. It leaves out the addresses, which contain the login:
 
 ```sh
@@ -240,8 +250,11 @@ choose its guide by hand at `$BASE/epg/channel-map`. If all shows are off by who
 
 ## Step 6: Test one channel
 
-Check that `streams` in `$BASE/api/active_streams` is empty. Then play one channel from
-`/lineup.json` for a few seconds:
+Let the user do it: `$BASE/setup/try` plays a channel in the browser and says what is wrong if it
+doesn't play. Ask them to leave the page afterward, because it uses one of the provider's streams.
+
+To test without them, check that `streams` in `$BASE/api/active_streams` is empty. Then play one
+channel from `/lineup.json` for a few seconds:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code} %{size_download} bytes\n' --max-time 15 "CHANNEL-URL"
@@ -252,7 +265,8 @@ from `/api/active_streams` before you go on.
 
 ## Step 7: Connect the players
 
-Only the ones the user has. Use the LAN address, not `localhost`.
+Only the ones the user has. Use the LAN address, not `localhost`. `$BASE/setup/tv` shows the user the
+same addresses, with **Copy** buttons.
 
 - **Plex:** Settings, **Live TV & DVR**, add a device by address: `$BASE`. For the guide, choose
   an XMLTV guide and enter `$BASE/epg.xml`. Needs Plex Pass.
@@ -294,7 +308,7 @@ Tell the user, in a few lines:
 - the web page address, and that it's only for home
 - how many channels they have, which are missing, and which have no guide
 - how many people can watch at once
-- how to change channels: `$BASE/hdhomerun`, or ask an agent
+- how to add channels: **Channels**, then **Pick channels**. To remove or renumber them: `$BASE/hdhomerun`, or ask an agent
 - how to update: the Home page says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app.
 
 If they want IPTV Me, continue with its `agent.md`.

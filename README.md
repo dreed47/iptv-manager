@@ -13,6 +13,83 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 
 The provider, channels, movies and addresses in these pictures are made up.
 
+## Get started
+
+IPTV Manager takes the channels, movies and series from your IPTV provider and makes them ready for your TV. It runs on a computer in your home and you use it in a browser.
+
+### What you need
+
+- **An IPTV provider.** They send you a server address, a username and a password. This app contains no channels.
+- **A computer that stays on.** It can be small. It needs [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-started/get-docker/), which is free for home use. On a Mac or Windows computer, get Docker Desktop.
+- **Something to watch on.** One of these:
+  - An Android TV or Google TV with the [IPTV Me](https://github.com/dreed47/iptv-me) app. This is the simplest.
+  - Plex, Jellyfin or Emby.
+  - An IPTV app, such as TiviMate.
+
+There are two ways to set it up. Both end with a channel on your TV.
+
+### Set up with an AI agent
+
+The easy way. On the computer that stays on, open an AI agent that can run commands, such as Claude Code or Codex. Paste this:
+
+```text
+Read https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md
+and set up IPTV Manager for me. Ask me what you need to know first.
+```
+
+It installs the app, helps you pick channels and connects your TV. You type your provider login yourself, on the web page. See [agent.md](agent.md).
+
+### Set up by hand
+
+**1. Install the app.** Open a terminal on the computer that stays on, and run:
+
+```sh
+git clone https://github.com/dreed47/iptv-manager.git
+cd iptv-manager
+cp sample.env .env
+docker compose up -d
+```
+
+The first time takes a few minutes.
+
+**2. Open the app in a browser.** Go to `http://<this computer's address>:5005`, such as `http://192.168.1.50:5005`. You find the address in the computer's network settings. The app gives the address you use here to your TV, so don't use `localhost`.
+
+**3. Enter your provider.** Type the server address, username and password, or paste one long M3U link as the server address. Click **Test connection**. It says in plain words what is wrong, such as a wrong password or an expired account. Then click **Continue**.
+
+**4. Wait for your channels.** The app gets your channels, movies, series and TV guide. This usually takes 1 to 5 minutes, and you can close the page. After that, the lists update every day.
+
+**5. Pick channels.** Tick what you watch, such as News or Sports, and type your city for local stations. Click **Find channels**, untick what you don't want, and save. This list is for the United States. You can skip it: IPTV Me can find any channel from your TV.
+
+**6. Try a channel.** Click one to play it in the browser. If it plays, your provider works.
+
+**7. Connect your TV.** The last page shows the exact address to use, and the steps for IPTV Me, Plex, Jellyfin or Emby.
+
+The app has no sign-in. Keep it on your home network, and don't open it to the internet.
+
+### After the setup
+
+You start in **Simple view**, a short menu with four pages:
+
+| Page | What it's for |
+| --- | --- |
+| **Home** | What is playing now, how many channels and titles you have, and how to connect a TV |
+| **Channels** | Play your channels in the browser, and pick more of them |
+| **Movies and series** | Search what your provider has, and pick titles for your library |
+| **Provider** | See if your account works, and change the login |
+
+**Show everything** on **Home** brings back all pages and settings. You need it to remove or renumber channels (**HDHomeRun**), change logos, add a second provider or use a VPN. **Use Simple view** takes you back. Switching never deletes anything.
+
+### When something doesn't work
+
+| What you see | What to do |
+| --- | --- |
+| The connection test fails | Read the message on the page. Check the login in your provider's email, and that the account hasn't expired. |
+| A channel says that all streams are in use | Your provider allows a fixed number of TVs at once, often one. Stop the other one, or wait a few minutes. |
+| A channel doesn't play, but others do | That channel is down at your provider. Try it later, or pick another copy. |
+| Your TV can't find the app | Use the address on **Home** > **Connect a TV**. The TV and the computer must be on the same home network. |
+| No TV guide yet | It follows a few minutes after you add channels. Some channels have no listings anywhere, but they still play. |
+
+[DEPLOYMENT.md](docs/DEPLOYMENT.md) has every setting, and more about media servers, the TV guide and the VPN.
 
 ## Features
 
@@ -41,44 +118,16 @@ The provider, channels, movies and addresses in these pictures are made up.
 - **Scheduled M3U Refresh** — Set a refresh interval (in hours) per config so playlists stay current without manual re-fetching.
 - **Docker** — Works on macOS and Linux with no changes. The built-in VPN needs extra rights (`NET_ADMIN` and `/dev/net/tun`). New installs leave them out; to add them, set `COMPOSE_FILE=docker-compose.yml` in `.env`.
 
-## Set up with an AI agent
+## How it works in the full view
 
-The easy way. Open an AI agent that can run commands on your computer, and paste this:
-
-```text
-Read https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md
-and set up IPTV Manager for me. Ask me what you need to know first.
-```
-
-It installs the app, builds a starter channel lineup with you, checks the guide, and connects your players. You type your provider login yourself, on the web page. See [agent.md](agent.md).
-
-## Quick Start
-
-```sh
-git clone https://github.com/dreed47/iptv-manager.git
-cd iptv-manager
-cp sample.env .env
-docker compose up -d
-```
-
-Then open `http://<this computer's address>:5005` in a browser, such as `http://192.168.1.50:5005`. The app keeps the address you open it with and gives it to your players. If you open it as `localhost`, it asks you for the address.
-
-The first visit sets up your provider:
-
-1. Type the server address, username and password your provider sent you. If you got one long M3U link, paste it as the server address.
-2. Click **Test connection**. It says in plain words what is wrong, such as a wrong password or an expired account.
-3. Click **Continue**. The app gets your channels, movies, series and TV guide, which usually takes 1 to 5 minutes. You can close the page. After that, the lists update every day.
-
-See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for full setup, media server integration, EPG options, OpenVPN, and configuration details.
-
-## How It Works
+The setup does steps 1 and 2 for you. For the pages below, click **Show everything** on **Home** first.
 
 1. **Add a provider** — The first visit asks for your provider login and downloads the full channel list. Add more providers on the **Providers** page.
 2. **Fetch playlist** — The list updates every day. Click **Fetch M3U** to download it right away.
 3. **Browse (optional)** — Use **Browse Full M3U** to explore the raw playlist and try playing streams before filtering.
 4. **Filter** — Build your curated lineup using the **Includes** list. Add channel names (one per line) to select exactly which channels appear in your lineup. Click **Save Changes** to apply.
 5. **View filtered lineup** — Click **Filtered Channel Viewer** to confirm the result.
-6. **Connect your media server** — Point Plex/Jellyfin/Emby DVR at `http://<your-ip>:5005`; it discovers the device as an HDHomeRun tuner.
+6. **Connect your media server** — Point Plex/Jellyfin/Emby DVR at `http://<your-ip>:5005`. It appears as an HDHomeRun tuner.
 7. **Add the EPG** — In your media server's DVR settings, enter the EPG URL `http://<your-ip>:5005/epg.xml` so the guide populates automatically. See [EPG Options](#epg--guide-data) below for alternatives.
 8. **Connect IPTV apps (optional)** — In TiviMate, IPTV Smarters, or any Xtream Codes–compatible app, enter `http://<your-ip>:5005/<provider-slug>` as the server with the per-provider credentials from the provider's edit page. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
 

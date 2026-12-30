@@ -295,7 +295,7 @@ Each instance running on the same broker **must** have a unique **Topic Prefix**
 
 ### Home Assistant Dashboard Cards
 
-Sample Lovelace card YAML files are in the [`homeassistant/`](homeassistant/) directory:
+Sample Lovelace card YAML files are in the [`homeassistant/`](../homeassistant/) directory:
 
 | File | Description |
 |---|---|
@@ -486,7 +486,7 @@ autoheal is a lightweight sidecar container that watches all containers with a h
 
 ### Running autoheal
 
-An example Compose file is provided at [`autoheal_example_docker_compose.yaml`](autoheal_example_docker_compose.yaml). You can run it alongside IPTV Manager using Docker's multiple-file override:
+An example Compose file is provided at [`autoheal_example_docker_compose.yaml`](../autoheal_example_docker_compose.yaml). You can run it alongside IPTV Manager using Docker's multiple-file override:
 
 ```sh
 docker compose -f docker-compose.yml -f autoheal_example_docker_compose.yaml up -d
