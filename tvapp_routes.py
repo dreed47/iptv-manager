@@ -26,6 +26,7 @@ import library_routes
 import m3u_browser_index
 import provider_pool
 import tvapp_catalog
+import tvapp_channels
 import xtream_server_routes as xtream
 from models import Item, get_app_config, get_db
 from streaming import alternates, output_ts
@@ -84,12 +85,16 @@ def _allowed_client(request: Request) -> str:
     return client_ip
 
 
-async def _index_path(item_id: int) -> str:
+async def _index(item_id: int) -> m3u_browser_index.BrowserIndex:
     try:
-        return (await m3u_browser_index.get_browser_index(item_id)).db_path
+        return await m3u_browser_index.get_browser_index(item_id)
     except (OSError, RuntimeError) as exc:
         logger.warning(f"TV app: no channel index for provider {item_id}: {exc}")
         raise HTTPException(status_code=503, detail="Provider channel list is not ready") from exc
+
+
+async def _index_path(item_id: int) -> str:
+    return (await _index(item_id)).db_path
 
 
 @router.get("/channels")
@@ -101,6 +106,36 @@ async def search_channels(
     db_path = await _index_path(streaming_provider(db).id)
     channels, _ = await asyncio.to_thread(m3u_browser_index.query_channels, db_path, search, "", "", 1, limit)
     return {"channels": public_channels(channels)}
+
+
+@router.get("/channels/find")
+async def find_channels(
+    q: str = Query(min_length=2, max_length=100),
+    language: Literal[tuple(tvapp_channels.COUNTRIES)] = "en",
+    limit: int = Query(default=40, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """Live channels by name for a person to choose from: one entry for all copies of a channel."""
+    index = await _index(streaming_provider(db).id)
+    return {"channels": await asyncio.to_thread(
+        tvapp_channels.search, index.db_path, q, language, limit, tuple(index.fingerprint))}
+
+
+class KeptChannel(BaseModel):
+    id: str = Field(pattern=r"^[0-9]{1,12}$")
+    name: str = Field(min_length=1, max_length=300)
+
+
+class KeptChannels(BaseModel):
+    channels: list[KeptChannel] = Field(max_length=500)
+
+
+@router.post("/channels/current")
+async def current_channels(kept: KeptChannels, db: Session = Depends(get_db)):
+    """The numbers that channels kept earlier have now, in the same order. None for one that is gone."""
+    index = await _index(streaming_provider(db).id)
+    return {"channels": await asyncio.to_thread(
+        tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))}
 
 
 @router.get("/channels/{number}/stream")

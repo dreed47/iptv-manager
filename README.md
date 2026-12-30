@@ -124,7 +124,7 @@ streams while you watch.
 | Where you watch | What you see | What you need to do |
 | --- | --- | --- |
 | Jellyfin | Only your library | Pick a title, press **Refresh**, and let Jellyfin scan its folders |
-| IPTV Me | Your library on its **Movies** and **Series** pages. Its search also finds and plays everything else your provider has in your language, except adult titles | Nothing to search and play. Pick a title to list it on those pages, no **Refresh** needed |
+| IPTV Me | Your library on its **Movies** and **Series** pages. Its search also finds and plays everything else your provider has in your language, channels included, except adult titles | Nothing to search and play. Pick a title to list it on those pages, no **Refresh** needed |
 | Plex | Live TV only. Plex can't play the `.strm` files that the library uses | Nothing |
 | TiviMate and similar apps | Everything your provider has | Nothing. These apps don't use the library |
 
@@ -200,6 +200,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |
 | `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
+| `tvapp_channels.py` | Finds channels anywhere in the provider's list for the iptv-me TV app, and finds one again after the provider renumbers it |
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |

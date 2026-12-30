@@ -63,6 +63,15 @@ class TvAppTest(unittest.TestCase):
         app.dependency_overrides[get_db] = lambda: None
         self.client = TestClient(app)
 
+    def test_a_channel_is_found_and_found_again_after_it_moved(self):
+        found = self.client.get("/api/tv/channels/find", params={"q": "panthers"}).json()["channels"]
+        self.assertEqual([c["id"] for c in found], ["606181"])
+        self.assertNotIn("secret", str(found))
+        self.assertEqual(self.client.get("/api/tv/channels/find?q=nfl&language=xx").status_code, 422)
+        kept = {"channels": [{"id": "1", "name": found[0]["name"]}, {"id": "2", "name": "Gone"}]}
+        now = self.client.post("/api/tv/channels/current", json=kept).json()["channels"]
+        self.assertEqual([now[0]["id"], now[1]], ["606181", None])
+
     def test_index_is_built_in_the_temp_folder(self):
         self.client.get("/api/tv/channels?search=nfl")
         self.assertTrue(m3u_browser_index._cache[7].db_path.startswith(self.dir.name))
