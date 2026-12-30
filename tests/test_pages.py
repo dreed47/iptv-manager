@@ -10,6 +10,7 @@ import config
 import library_routes
 import models
 import routes
+import setup_routes
 import xtream_server_routes
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -61,7 +62,7 @@ class PagesCase(unittest.TestCase):
         with open(os.path.join(self.dir, "xtream_playlist_2.m3u"), "w") as playlist:
             playlist.write("#EXTM3U\n#EXTINF:-1 group-title=\"News\",One\nhttp://provider.test/live/person/secret/1.ts\n")
         app = FastAPI()
-        for router in (routes.router, hdhomerun_router, library_routes.router):
+        for router in (routes.router, hdhomerun_router, library_routes.router, setup_routes.router):
             app.include_router(router)
         self.client = TestClient(app)
 

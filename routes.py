@@ -18,6 +18,7 @@ from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
 from m3u_service import do_fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
 import m3u_browser_index
 import network_address
+import setup_routes
 import provider_login
 from redact import redact
 
@@ -138,6 +139,9 @@ async def save_network_address(host: str = Form("")):
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, error: str = None, success: str = None):
     base_url = get_base_url(request)
+    setup = await asyncio.to_thread(setup_routes.next_page)
+    if setup and not (error or success):
+        return RedirectResponse(url=setup, status_code=303)
 
     def _load_dashboard_context():
         # Run DB + filesystem work off the event loop. Create a fresh DB session

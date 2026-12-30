@@ -129,25 +129,24 @@ If the container can't start because of `/dev/net/tun`, see the OpenVPN section 
 
 ## Step 3: Add the provider
 
-1. Give the user the link `$BASE/providers/new`. Ask them to fill in the name, server address,
-   username and password, save, and tell you when it's done.
-2. Get the provider's number from the list on `$BASE/`: links look like `/providers/1`. Take only
+1. Give the user the link `$BASE/`. A new install opens the setup page there. Ask them to type the
+   server address, username and password, click **Test connection**, then **Continue**. The page
+   says what is wrong if the test fails. Never ask for the login in the chat.
+2. The app then gets the channels, turns on the daily update and uses this provider for the lineup.
+   Wait for it; don't start another download, because providers block repeated ones. Check about
+   once a minute until `state` is `done`:
+
+   ```sh
+   curl -s "$BASE/setup/status"
+   ```
+
+   If `state` is `failed`, tell the user what `problem` says. The page has **Try again** and
+   **Change the login**.
+3. Get the provider's number from the list on `$BASE/`: links look like `/providers/1`. Take only
    the number from the page. The examples below use 1.
-3. Send the user to `$BASE/providers/1` to set **Max Concurrent Streams** to what the provider
-   allows, and **Auto-refresh M3U** to every 24 hours, and save. The page shows the login, so don't
-   open it yourself.
-4. Fetch the channels. This can take several minutes. Do it once; providers block repeated
-   downloads.
 
-   ```sh
-   post -d item_id=1 "$BASE/generate_m3u"
-   ```
-
-5. Use this provider for the lineup:
-
-   ```sh
-   post -d provider_id=1 -d stream_provider_id=1 "$BASE/hdhomerun/select_provider"
-   ```
+If the install already has a provider, `$BASE/` opens the dashboard instead. Use that provider, or
+add another one at `$BASE/providers/new`.
 
 **Check:** the search in step 4 finds channels. It answers 404 before a fetch, and 503 while the
 index is being built: wait and try again.

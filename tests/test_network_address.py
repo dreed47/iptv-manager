@@ -8,6 +8,7 @@ from unittest import mock
 import config
 import models
 import network_address
+import setup_routes
 from test_pages import PagesCase
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +63,9 @@ class NewInstall(AddressCase):
         super().setUp()
         self.remove_providers()
         network_address.load()
+        patch = mock.patch.object(setup_routes, "next_page", return_value=None)     # setup is done
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def test_first_home_visit_settles_it(self):
         self.assertIn("Which address do your players use?", self.open("localhost:5005"))
@@ -73,6 +77,11 @@ class NewInstall(AddressCase):
         self.assertIn("Did this computer's address change?", self.open("192.168.1.77:5005"))
         self.assertEqual(self.saved(), "192.168.1.50")
         self.assertNotIn('id="address"', self.open("localhost:5005"))
+
+    def test_learned_on_the_way_to_setup(self):
+        with mock.patch.object(setup_routes, "next_page", return_value="/setup"):
+            self.client.get("/", headers={"host": "192.168.1.50:5005"}, follow_redirects=False)
+        self.assertEqual(self.saved(), "192.168.1.50")
 
     def test_kept_after_a_restart(self):
         self.open("192.168.1.50:5005")
@@ -107,7 +116,8 @@ class AddressInEnv(AddressCase):
     def test_env_wins(self):
         self.remove_providers()
         network_address.load()
-        self.assertNotIn('id="address"', self.open("192.168.1.50:5005"))
+        with mock.patch.object(setup_routes, "next_page", return_value=None):
+            self.assertNotIn('id="address"', self.open("192.168.1.50:5005"))
         self.assertNotIn('action="/network_address"', self.open("192.168.1.50:5005", "/tools"))
         reply = self.client.post("/network_address", data={"host": "192.168.1.60"}, follow_redirects=False)
         self.assertIn("error=", reply.headers["location"])

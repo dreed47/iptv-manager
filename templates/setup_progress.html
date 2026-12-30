@@ -1,0 +1,84 @@
+{% extends "base_slim.html" %}
+{% block title %}Getting your channels{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}IPTV Manager setup{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 560px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 20px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .setup .other { text-align: center; margin-top: 16px; font-size: 0.9rem; color: var(--text-muted); }
+    .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 16px 0; line-height: 1.5; }
+    .answer.good { border-color: var(--success); }
+    .steps { list-style: none; margin: 8px 0 20px; }
+    .steps li { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; color: var(--text-muted); }
+    .steps li::before { content: '○'; width: 1.2em; text-align: center; }
+    .steps li.now { color: var(--text); font-weight: 600; }
+    .steps li.now::before { content: '●'; color: var(--primary); animation: pulse 1.4s infinite; }
+    .steps li.ready { color: var(--text); }
+    .steps li.ready::before { content: '✓'; color: var(--success); font-weight: 700; }
+    .steps b { margin-left: auto; font-weight: 600; }
+    @keyframes pulse { 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) { .steps li.now::before { animation: none; } }
+    .setup .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+{% endblock %}
+{% block content %}
+<div class="setup">
+  <div class="card">
+    <h1 id="title" aria-live="polite">Getting your channels</h1>
+    <p class="lead" id="lead">This usually takes 1 to 5 minutes. You can close this page. The work goes on.</p>
+    <ul class="steps" id="steps">
+      <li data-step="signin">Sign in</li>
+      <li data-step="live">Channels<b></b></li>
+      <li data-step="movie">Movies<b></b></li>
+      <li data-step="series">Series<b></b></li>
+      <li data-step="saving">Save the lists</li>
+      <li data-step="guide">TV guide</li>
+    </ul>
+    <div class="answer" id="problem" role="alert" hidden></div>
+    <div class="buttons" id="failed" hidden>
+      <form method="post" action="/setup/retry"><button class="btn btn-primary">Try again</button></form>
+      <a class="btn btn-outline" href="/setup">Change the login</a>
+    </div>
+    <div class="buttons" id="done" hidden><a class="btn btn-success" href="/">Continue</a></div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const rows = [...document.querySelectorAll('#steps li')];
+
+  function show(status) {
+    const done = status.state === 'done', failed = status.state === 'failed';
+    const at = done ? rows.length : rows.findIndex(row => row.dataset.step === status.step);
+    rows.forEach((row, i) => {
+      row.className = i < at ? 'ready' : (i === at && !failed ? 'now' : '');
+      const count = status.counts[row.dataset.step];
+      if (count !== undefined) row.querySelector('b').textContent = count.toLocaleString();
+    });
+    get('title').textContent = done ? 'Your channels are here' : failed ? "That didn't work" : 'Getting your channels';
+    get('lead').textContent = done ? 'The lists update by themselves every day.' : get('lead').textContent;
+    get('lead').hidden = failed;
+    get('problem').textContent = status.problem;
+    get('problem').hidden = !failed;
+    get('failed').hidden = !failed;
+    get('done').hidden = !done;
+  }
+  async function look() {
+    try {
+      const reply = await fetch('/setup/status', { cache: 'no-store' });
+      const status = await reply.json();
+      show(status);
+      if (status.state === 'done' || status.state === 'failed') return;
+    } catch (error) { /* The app may be restarting. Ask again. */ }
+    setTimeout(look, 1500);
+  }
+  look();
+})();
+</script>
+{% endblock %}

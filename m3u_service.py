@@ -91,8 +91,9 @@ def _keep_missing(content: str, saved_path: str, name: str) -> str:
     return content
 
 
-def do_fetch_m3u(item_id: int, db) -> tuple:
-    """Fetch and save the full M3U for item_id. Returns (success, message, total_lines)."""
+def do_fetch_m3u(item_id: int, db, on_step=lambda step, **counts: None) -> tuple:
+    """Fetch and save the full M3U for item_id. Returns (success, message, total_lines).
+    on_step hears which part starts, and how many entries the finished parts have."""
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
         return False, f"Item {item_id} not found", 0
@@ -171,17 +172,21 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
         user_data = response.json()
         logger.debug(f"Xtream API auth response: {json.dumps(user_data, indent=2)[:500]}")
 
-        if user_data.get('user_info', {}).get('auth', 0) != 1:
+        if str(user_data.get('user_info', {}).get('auth', 0)) != "1":
             logger.warning(f"Invalid Xtream Codes credentials for item {item_id}")
             raise ValueError("Invalid credentials")
 
         logger.warning(f"M3U fetch [{item.name}]: auth OK, fetching live streams…")
+        on_step("live")
         live_streams = _get_list(f"{auth_url}&action=get_live_streams", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(live_streams)} live — fetching VOD…")
+        on_step("movie", live=len(live_streams))
         vod_streams  = _get_list(f"{auth_url}&action=get_vod_streams", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(vod_streams)} VOD — fetching series…")
+        on_step("series", movie=len(vod_streams))
         series       = _get_list(f"{auth_url}&action=get_series", headers)
         logger.warning(f"M3U fetch [{item.name}]: {len(series)} series — building M3U…")
+        on_step("saving", series=len(series))
 
         base = item.server_url.rstrip('/')
         m3u_content = "#EXTM3U\n"
@@ -279,6 +284,7 @@ def do_fetch_m3u(item_id: int, db) -> tuple:
         logger.warning(f"Raw M3U unavailable for item {item_id}: {exc}")
 
     # Fetch provider EPG
+    on_step("guide")
     epg_url = (
         f"{item.server_url.rstrip('/')}/xmltv.php"
         f"?username={urllib.parse.quote(item.username)}"

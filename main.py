@@ -76,6 +76,7 @@ from network_test_routes import router as network_test_router
 from library_routes import router as library_router, start_library_refresh_scheduler
 from tvapp_routes import router as tvapp_router
 from update_routes import router as update_router
+from setup_routes import router as setup_router
 from m3u_service import start_m3u_scheduler
 
 logger = logging.getLogger(__name__)
@@ -271,6 +272,7 @@ def create_app():
     app.include_router(library_router)
     app.include_router(tvapp_router)
     app.include_router(update_router)
+    app.include_router(setup_router)
 
     return app
 

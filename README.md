@@ -60,14 +60,18 @@ docker compose up -d
 
 Then open `http://<this computer's address>:5005` in a browser, such as `http://192.168.1.50:5005`. The app keeps the address you open it with and gives it to your players. If you open it as `localhost`, it asks you for the address.
 
-Open the web UI at `http://localhost:5005` (or `http://<your-ip>:5005`).
+The first visit sets up your provider:
+
+1. Type the server address, username and password your provider sent you. If you got one long M3U link, paste it as the server address.
+2. Click **Test connection**. It says in plain words what is wrong, such as a wrong password or an expired account.
+3. Click **Continue**. The app gets your channels, movies, series and TV guide, which usually takes 1 to 5 minutes. You can close the page. After that, the lists update every day.
 
 See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for full setup, media server integration, EPG options, OpenVPN, and configuration details.
 
 ## How It Works
 
-1. **Add a config** — Enter your IPTV provider credentials (Xtream Codes or M3U URL) in the web UI.
-2. **Fetch playlist** — Click **Fetch M3U** to download the full channel list from your provider.
+1. **Add a provider** — The first visit asks for your provider login and downloads the full channel list. Add more providers on the **Providers** page.
+2. **Fetch playlist** — The list updates every day. Click **Fetch M3U** to download it right away.
 3. **Browse (optional)** — Use **Browse Full M3U** to explore the raw playlist and try playing streams before filtering.
 4. **Filter** — Build your curated lineup using the **Includes** list. Add channel names (one per line) to select exactly which channels appear in your lineup. Click **Save Changes** to apply.
 5. **View filtered lineup** — Click **Filtered Channel Viewer** to confirm the result.
@@ -223,6 +227,8 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
+| `provider_setup.py`, `setup_routes.py` | First-time setup: checks the provider login, saves the provider, and reports download progress (`/setup`) |
+| `templates/setup_provider.html`, `templates/setup_progress.html` | First-time setup pages |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |
 | `templates/providers.html` | Provider list page |
 | `templates/provider_edit.html` | Provider add/edit form (credentials, filters, Xtream proxy settings, session limit) |
