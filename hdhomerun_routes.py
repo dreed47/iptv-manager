@@ -957,6 +957,8 @@ async def player_page(channel_number: str, request: Request, name: str = None, d
         "channel_name_encoded": _up.quote(channel_name),
         "stream_url_encoded": _up.quote(stream_url, safe=""),
         "stream_url_json": json.dumps(stream_url),
+        # Same channel with AAC sound: browsers can't play AC-3. VLC and IINA get the plain stream.
+        "browser_url_json": json.dumps(f"{base}/setup/try/{_up.quote(channel_number)}"),
         "vlc_href": f"/watch/{channel_number}?name={_up.quote(channel_name)}",
         "stash_kb": stash_kb,
         "latency_max": latency_max,

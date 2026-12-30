@@ -200,7 +200,7 @@
         video.addEventListener('canplay', () => {
           preparing = false;
           setStatus('Stream loaded — playing', 'ok');
-          video.play().catch(() => {});
+          video.play().catch(err => { if (err.name === 'NotAllowedError') setStatus('Ready. Press play on the video.', 'ok'); });
         });
         video.addEventListener('waiting', () => { if (!preparing) setStatus('Buffering…'); });
         video.addEventListener('playing', () => { preparing = false; setStatus('Playing', 'ok'); });
@@ -237,7 +237,7 @@
           player = mpegts.createPlayer({
             type: 'mpegts',
             isLive: true,
-            url: streamUrl,
+            url: {{ (browser_url_json or stream_url_json) | safe }},
           }, {
             enableWorker: true,
             enableStashBuffer: true,
@@ -267,7 +267,7 @@
         video.addEventListener('canplay', () => {
           retryCount = 0;  // played successfully — reset the retry budget
           setStatus('Stream loaded — playing', 'ok');
-          video.play().catch(() => {});
+          video.play().catch(err => { if (err.name === 'NotAllowedError') setStatus('Ready. Press play on the video.', 'ok'); });
         });
         video.addEventListener('waiting', () => setStatus('Buffering…'));
         video.addEventListener('playing', () => setStatus('Playing', 'ok'));

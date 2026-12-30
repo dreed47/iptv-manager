@@ -49,6 +49,12 @@ class PagesTest(PagesCase):
             with mock.patch.object(hdhomerun_routes, "stream_channel", side_effect=HTTPException(status, detail)):
                 self.assertEqual(self.get("/setup/try/7.1").status_code, expected, detail)
 
+    def test_channel_player_gets_browser_sound(self):
+        with mock.patch.dict(hdhomerun_routes._channel_source_urls, {"7.1": "http://provider.test/x.ts"}):
+            text = self.get("/player/7.1").text
+        self.assertIn('url: "http://testserver/setup/try/7.1"', text)
+        self.assertIn('const streamUrl = "http://testserver/auto/v7.1"', text)     # for VLC and IINA
+
     def test_tv_page_has_the_address(self):
         with mock.patch("network_address.question", return_value=None), \
                 mock.patch("network_address.is_known", return_value=True):
