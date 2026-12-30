@@ -1,0 +1,107 @@
+{# A provider's login: test it, then save it. Needs `test_url`, `save_url` and `save_label`.
+   `known` fills the fields. The password is never sent back to the page. #}
+<style>
+  #form .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+  .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 16px 0; line-height: 1.5; }
+  .answer.good { border-color: var(--success); }
+  #form .form-group { margin-bottom: 16px; }
+  #form .form-input { width: 100%; min-height: 44px; font-size: 1rem; }
+  #form .hint { color: var(--text-muted); font-size: 0.88rem; margin-top: 4px; }
+  #form .with-button { display: flex; gap: 8px; }
+  #form .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+<form id="form" autocomplete="off">
+  <div class="form-group">
+    <label class="form-label" for="server">Server address</label>
+    <input class="form-input" id="server" name="server" value="{{ known.server|default('', true) }}" placeholder="http://example.com:8080"
+           inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <p class="hint">Got one long link? Paste all of it here and leave the other two empty.</p>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="username">Username</label>
+    <input class="form-input" id="username" name="username" value="{{ known.username|default('', true) }}"
+           autocapitalize="none" autocorrect="off" spellcheck="false">
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="password">Password</label>
+    <div class="with-button">
+      <input class="form-input" id="password" name="password" type="password" autocomplete="new-password"
+             autocapitalize="none" autocorrect="off" spellcheck="false">
+      <button class="btn btn-outline" type="button" id="show" aria-pressed="false">Show</button>
+    </div>
+    {% if keep_password|default(false) %}<p class="hint">Leave this empty to keep the password you saved.</p>{% endif %}
+  </div>
+  <div class="form-group" id="streams-group" hidden>
+    <label class="form-label" for="streams">Streams at the same time</label>
+    <input class="form-input" id="streams" name="streams" type="number" min="1" max="50" value="{{ known.streams|default(1, true) }}">
+    <p class="hint">How many TVs can watch at once on your account.</p>
+  </div>
+  <div class="answer" id="answer" role="status" aria-live="polite" hidden></div>
+  <div class="buttons">
+    <button class="btn btn-primary" id="test" type="submit">Test connection</button>
+    <button class="btn btn-success" id="continue" type="button" hidden>{{ save_label }}</button>
+  </div>
+</form>
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const form = get('form'), answer = get('answer'), test = get('test'), next = get('continue');
+  let asked = 0;
+
+  function say(text, good) {
+    answer.textContent = text;
+    answer.classList.toggle('good', good);
+    answer.hidden = !text;
+  }
+  function passed(yes) {
+    next.hidden = !yes;
+    get('streams-group').hidden = !yes;
+    test.classList.toggle('btn-primary', !yes);
+    test.classList.toggle('btn-outline', yes);
+  }
+  async function send(url) {
+    try {
+      const reply = await fetch(url, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+      if (reply.ok) return await reply.json();
+    } catch (error) { /* told below */ }
+    return { ok: false, message: 'IPTV Manager itself did not answer. Check that it is running, then try again.' };
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const mine = ++asked;
+    passed(false);
+    test.disabled = true;
+    test.textContent = 'Testing…';
+    say('', false);
+    const result = await send('{{ test_url }}');
+    test.disabled = false;
+    test.textContent = 'Test connection';
+    if (mine !== asked) return;
+    if (result.streams) get('streams').value = result.streams;
+    passed(result.ok);
+    say(result.message, result.ok);
+    (result.ok ? next : answer).scrollIntoView({ block: 'nearest' });
+  });
+  for (const id of ['server', 'username', 'password']) {
+    get(id).addEventListener('input', () => { asked++; passed(false); say('', false); });
+  }
+  next.addEventListener('click', async () => {
+    if (!form.reportValidity()) return;
+    next.disabled = test.disabled = true;
+    next.textContent = 'Saving…';
+    const result = await send('{{ save_url }}');
+    if (result.ok) { location.href = result.next; return; }
+    next.disabled = test.disabled = false;
+    next.textContent = '{{ save_label }}';
+    passed(false);
+    say(result.message, false);
+  });
+  get('show').addEventListener('click', () => {
+    const hidden = get('password').type === 'password';
+    get('password').type = hidden ? 'text' : 'password';
+    get('show').textContent = hidden ? 'Hide' : 'Show';
+    get('show').setAttribute('aria-pressed', hidden);
+  });
+})();
+</script>

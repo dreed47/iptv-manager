@@ -1,0 +1,5 @@
+{# Changes between Simple view and the full view. Set `switch_class` for the button's look. #}
+<form method="post" action="/view" class="view-switch">
+  <input type="hidden" name="simple" value="{{ '0' if simple_view() else '1' }}">
+  <button type="submit" class="{{ switch_class|default('btn btn-outline') }}">{{ 'Show everything' if simple_view() else 'Use Simple view' }}</button>
+</form>

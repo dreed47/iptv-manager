@@ -12,7 +12,6 @@ import urllib.parse
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 import config
@@ -20,10 +19,10 @@ import library_picks
 import provider_pool
 import xtream_server_routes as xtream
 from models import DATA_DIR, Item, SessionLocal, get_app_config, get_db, set_app_config
+from simple_view import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 
 _SEED = (
     (2, 210053606, "movie"),
@@ -392,7 +391,10 @@ async def library_page(
         "languages": [],
     }
     undo = None
-    if item:
+    ready = not item or await asyncio.to_thread(xtream.catalog_ready, item.id)
+    if not ready:
+        xtream.prepare_catalog(item.id)
+    if item and ready:
         loaded = await asyncio.to_thread(_load_page, item, selected_kind, q, selected_lang)
         if removed.isdigit():
             row = _catalog_row(os.path.join(config.M3U_DIR, f"catalog_{item.id}.db"), int(removed))
@@ -407,6 +409,7 @@ async def library_page(
         "active_page": "library",
         "providers": providers,
         "provider": item,
+        "ready": ready,
         "shared": await _shared_accounts(item, providers),
         "kind": selected_kind,
         "q": q,

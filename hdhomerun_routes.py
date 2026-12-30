@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse, Response, HTMLResponse, FileResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from models import get_db, Item, get_app_config
 from hdhomerun_emulator import HDHomeRunEmulator
@@ -20,10 +19,10 @@ import json
 import logos
 import provider_pool
 from typing import Iterator
+from simple_view import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 
 # Create emulator instance but don't start it yet
 hdhomerun_emulator = HDHomeRunEmulator()
@@ -924,7 +923,7 @@ async def hdhr_lineup(db: Session = Depends(get_db)):
 async def channel_browser(request: Request):
     """Channel browser page — click to open streams in VLC or IINA"""
     template = templates.get_template("channels.html")
-    rendered = template.render({"request": request})
+    rendered = template.render({"request": request, "active_page": "channels"})
     return HTMLResponse(content=rendered)
 
 @router.get("/player/{channel_number:path}", response_class=HTMLResponse)

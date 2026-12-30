@@ -17,6 +17,7 @@ The provider, channels, movies and addresses in these pictures are made up.
 ## Features
 
 - **Web UI** — Add, edit, and manage your IPTV configuration from a browser. Stat cards on the dashboard link directly to their settings pages.
+- **Simple view** — A short menu (Home, Channels, Movies and series, Provider) in plain words, for one provider and the IPTV Me TV app. New installs start with it. Older installs keep the full view. Switch either way with **Show everything** and **Use Simple view** in the sidebar, or on the Home and Tools pages. The switch only changes what you see: nothing is deleted or turned off.
 - **Dark Mode** — Toggle between light and dark themes from the sidebar; preference persists across sessions.
 - **M3U Playlist Fetching** — Download playlists from Xtream Codes or direct M3U URLs.
 - **Advanced Filtering** — Filter channels by language, keywords, channel numbers, and wildcards.
@@ -228,6 +229,8 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
 | `provider_setup.py`, `setup_routes.py` | First-time setup: checks the provider login, saves the provider, and reports download progress (`/setup`) |
+| `simple_view.py`, `provider_page.py` | Simple view: the switch, its menu, and its Home and Provider pages |
+| `templates/simple_home.html`, `templates/provider.html` | Simple view pages |
 | `templates/setup_provider.html`, `templates/setup_progress.html` | First-time setup pages |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |
 | `templates/providers.html` | Provider list page |

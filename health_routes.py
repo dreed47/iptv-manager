@@ -7,18 +7,17 @@ import time
 import requests
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 import config
 from hdhomerun_routes import get_active_stream_count, get_active_streams
 from models import Item, get_db
 from redact import redact
+from simple_view import templates
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 
 
 @router.get("/api/stream_observations", response_class=JSONResponse)

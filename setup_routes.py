@@ -1,13 +1,12 @@
 """Pages that take a new person from an empty install to their provider's channels."""
 from fastapi import APIRouter, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 import provider_setup
 from models import SessionLocal
+from simple_view import templates
 
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 PROGRESS = "/setup/progress"
 
 

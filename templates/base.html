@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png?v=2" />
   <link rel="shortcut icon" href="/static/favicon-32x32.png?v=2" />
   <link rel="manifest" href="/static/site.webmanifest?v=3" />
-  <title>{{ friendly_name }}{% if page_title %} — {{ page_title }}{% endif %}</title>
+  <title>{{ 'IPTV Manager' if simple_view() else friendly_name }}{% if page_title %} — {{ page_title }}{% endif %}</title>
   <script>
     (function() {
       if (localStorage.getItem('theme') === 'dark') {
@@ -22,6 +22,7 @@
       try {
         standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator && window.navigator.standalone);
       } catch (e) {}
+      {% if not simple_view() %}
       // Opened from the home screen: start on Movies and series, once per launch,
       // so the Home tab still works afterwards.
       try {
@@ -31,6 +32,7 @@
         }
         sessionStorage.setItem('launched', '1');
       } catch (e) {}
+      {% endif %}
     })();
   </script>
   <style>
@@ -491,13 +493,20 @@
   <nav class="sidebar" id="sidebar">
     <div class="sidebar-brand">
       <h2>🎬 <span class="brand-text">IPTV Manager</span></h2>
-      <p>HDHomeRun + Xtream Proxy</p>
+      {% if not simple_view() %}<p>HDHomeRun + Xtream Proxy</p>{% endif %}
     </div>
 
     <button class="sidebar-toggle" onclick="toggleSidebar()" id="sidebarToggle">◀</button>
 
     <div class="nav-section">
       <div class="nav-label">Navigation</div>
+      {% if simple_view() %}
+      {% for key, href, icon, name, short in simple_menu %}
+      <a href="{{ href }}" class="nav-item {{ 'active' if active_page == key else '' }}">
+        <span class="nav-icon">{{ icon }}</span><span class="nav-text">{{ name }}</span>
+      </a>
+      {% endfor %}
+      {% else %}
       <a href="/" class="nav-item {{ 'active' if active_page == 'dashboard' else '' }}">
         <span class="nav-icon">🏠</span><span class="nav-text">Dashboard</span>
       </a>
@@ -516,9 +525,17 @@
       <a href="/tools" class="nav-item {{ 'active' if active_page == 'tools' else '' }}">
         <span class="nav-icon">🛠️</span><span class="nav-text">Tools</span>
       </a>
+      {% endif %}
     </div>
 
     <div class="sidebar-footer">
+      <form method="post" action="/view">
+        <input type="hidden" name="simple" value="{{ '0' if simple_view() else '1' }}">
+        <button type="submit" class="dark-toggle" style="margin-bottom: 8px;">
+          <span class="dark-toggle-icon">{{ '🧰' if simple_view() else '✨' }}</span>
+          <span class="dark-toggle-text">{{ 'Show everything' if simple_view() else 'Use Simple view' }}</span>
+        </button>
+      </form>
       <button class="dark-toggle" onclick="toggleDarkMode()" id="darkToggle">
         <span class="dark-toggle-icon" id="darkToggleIcon">🌙</span>
         <span class="dark-toggle-text" id="darkToggleText">Dark Mode</span>
@@ -661,7 +678,7 @@
             parts.push('EPG cooldown (' + epgCooldown.toFixed(0) + 's)');
           }
 
-          if (parts.length) {
+          if (parts.length{% if simple_view() %} && false{% endif %}) {
             banner.style.display = 'block';
             textEl.textContent = 'Background jobs: ' + parts.join(' · ');
             nextDelay = 1500;

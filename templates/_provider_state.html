@@ -1,0 +1,12 @@
+{# The account's state, its end date and when its lists last came in. Needs `provider`. #}
+{% set state = (provider.provider_status or '')|lower %}
+<p>{% if state == 'active' %}Your account works.{% elif state %}Your provider says this account is <strong>{{ state }}</strong>.{% else %}The account state isn't known yet. Test the connection to see it.{% endif %}
+  {% if provider.provider_exp_date %}It runs until {{ provider.provider_exp_date }}.{% endif %}</p>
+<p class="text-muted text-sm">{% if provider.m3u_last_fetched_ts %}Channels, movies and series last updated <span id="fetched">earlier</span>.{% else %}The lists have not been updated yet.{% endif %}
+  {% if provider.m3u_refresh_hours %}They update by themselves every {{ provider.m3u_refresh_hours }} hours.{% endif %}</p>
+{% if provider.m3u_last_fetched_ts %}
+<script>
+  document.getElementById('fetched').textContent = new Date({{ provider.m3u_last_fetched_ts }} * 1000)
+    .toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+</script>
+{% endif %}

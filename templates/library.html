@@ -106,13 +106,21 @@
 
 <div class="page-header">
   <h1>Movies and series</h1>
-  <p>Pick titles for your shared library. Jellyfin shows only these. IPTV Me can also search everything your provider has.</p>
+  <p>{% if simple_view() %}Pick titles to show on your TV. IPTV Me can also search everything your provider has.{% else %}Pick titles for your shared library. Jellyfin shows only these. IPTV Me can also search everything your provider has.{% endif %}</p>
 </div>
 
-{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. Jellyfin shows them after it scans its library, and IPTV Me looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
+{% if refreshed %}<div class="flash flash-success">Wrote {{ refreshed }} file{{ '' if refreshed == '1' else 's' }}. {% if not simple_view() %}Jellyfin shows them after it scans its library, and {% endif %}IPTV Me looks for new episodes within 5 minutes.{% if failed %} {{ failed }} could not be rebuilt and were left as they were.{% endif %}</div>{% endif %}
 {% if scheduled %}<div class="flash flash-success">Nightly refresh schedule saved.</div>{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
+{% if not ready %}
+<div class="card">
+  <h2 class="card-title">Getting movies and series ready</h2>
+  <p>Your provider's movies and series are being prepared. This page shows them when they are ready.</p>
+</div>
+<script>setTimeout(() => location.reload(), 5000);</script>
+{% endif %}
+<div{% if not ready %} hidden{% endif %}>
 <div class="card">
   <form method="get" action="/library" id="libSearch">
     <input type="hidden" name="kind" value="{{ kind }}">
@@ -129,7 +137,9 @@
         {% if languages and lang not in languages|map(attribute='value') %}<option value="{{ lang }}" selected>{{ lang }}</option>{% endif %}
       </select>
     </label>
-    {% if shared %}
+    {% if simple_view() %}
+    {% if provider %}<input type="hidden" name="provider" value="{{ provider.id }}">{% endif %}
+    {% elif shared %}
     <p class="text-muted text-sm lib-more">Each stream plays on the first free account: {{ shared|join(', ') }}.</p>
     {% else %}
     <details class="lib-more">
@@ -195,7 +205,7 @@
   <div class="row">
     <div>
       <div class="card-title" style="margin-bottom:4px;">Refresh</div>
-      <p class="lib-note">Updates Jellyfin and looks for new episodes.<br>
+      <p class="lib-note">{{ 'Looks' if simple_view() else 'Updates Jellyfin and looks' }} for new episodes.<br>
         Last refresh: {{ last_refresh or 'never' }}. {% if nightly_enabled %}Runs every night at {{ nightly_text }}.{% else %}Nightly refresh is off.{% endif %}</p>
     </div>
     <form method="post" action="/library/refresh" id="libraryRefreshForm" class="go">
@@ -233,11 +243,13 @@
   {% elif removed %}
   <span>Removed.</span>
   {% else %}
-  <span>Added. The TV app has it now. Refresh to add it to Jellyfin.</span>
+  <span>Added. The TV app has it now.{% if not simple_view() %} Refresh to add it to Jellyfin.{% endif %}</span>
   {% endif %}
   <button type="button" class="x" aria-label="Close" onclick="document.getElementById('libToast').remove()">✕</button>
 </div>
 {% endif %}
+
+</div>
 
 <script>
   (function () {

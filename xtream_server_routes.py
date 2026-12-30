@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Form, Request
 from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse, Response, FileResponse
 from sqlalchemy.orm import Session
-from models import get_db, Item
+from models import get_db, Item, SessionLocal
 from hdhomerun_routes import register_extra_channels, _active_streams, _active_streams_lock, _SESSION_STALE_SECONDS, get_active_stream_count, is_ip_blocked, try_admit_session, KILL_BLOCK_SECONDS, get_provider_session, _is_hls_url
 import provider_pool
 from streaming import output_ts, registry
@@ -21,8 +21,9 @@ import queue as _queue
 import threading
 import uuid
 import unicodedata
+import urllib.parse
 import requests
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from typing import Optional
 from hls_utils import resolve_hls_variant
@@ -647,6 +648,43 @@ async def get_xtream_cache(db: Session, item: Item) -> XtreamCache:
         if new_cache.extra_channel_urls:
             register_extra_channels(new_cache.extra_channel_urls, new_cache.extra_channel_names)
         return new_cache
+
+
+_preparing: dict[int, asyncio.Task] = {}
+
+
+def catalog_ready(item_id: int) -> bool:
+    """Whether the movies and series can be read. The first build after setup takes a while."""
+    if item_id in _cache:
+        return True
+    path = os.path.join(M3U_DIR, f"catalog_{item_id}.db")
+    if not os.path.exists(path):
+        return False
+    try:
+        with closing(sqlite3.connect(f"file:{urllib.parse.quote(path)}?mode=ro", uri=True, timeout=2)) as conn:
+            return conn.execute("SELECT 1 FROM streams LIMIT 1").fetchone() is not None
+    except sqlite3.Error:
+        return False
+
+
+async def _prepare(item_id: int) -> None:
+    # Without the provider's lists, a build would replace a good catalog with an empty one.
+    if not os.path.exists(os.path.join(M3U_DIR, f"xtream_playlist_{item_id}.m3u")):
+        return
+    try:
+        with SessionLocal() as db:
+            item = db.query(Item).filter(Item.id == item_id).first()
+            if item:
+                await get_xtream_cache(db, item)
+    except Exception as exc:  # noqa: BLE001 - the next page view tries again
+        logger.warning(f"Movies and series are not ready for item {item_id}: {redact(exc)}")
+
+
+def prepare_catalog(item_id: int) -> None:
+    """Build the movies and series in the background, unless that is already happening."""
+    running = _preparing.get(item_id)
+    if not running or running.done():
+        _preparing[item_id] = asyncio.create_task(_prepare(item_id))
 
 
 # ---------------------------------------------------------------------------

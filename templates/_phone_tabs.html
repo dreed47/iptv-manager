@@ -1,5 +1,12 @@
 {# Bottom tabs, phones only (hidden on wide screens by _phone.html). #}
 {% set tab = active_page|default('') %}
+{% if simple_view() %}
+<nav class="phone-tabs" aria-label="Pages">
+  {% for key, href, icon, name, short in simple_menu %}
+  <a href="{{ href }}"{% if tab == key %} class="active" aria-current="page"{% endif %}><b>{{ icon }}</b>{{ short }}</a>
+  {% endfor %}
+</nav>
+{% else %}
 <nav class="phone-tabs" aria-label="Pages">
   {% for key, href, icon, label in [
     ('dashboard', '/', '🏠', 'Home'),
@@ -12,3 +19,4 @@
   <a href="{{ href }}"{% if tab == key %} class="active" aria-current="page"{% endif %}><b>{{ icon }}</b>{{ label }}</a>
   {% endfor %}
 </nav>
+{% endif %}

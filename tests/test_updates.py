@@ -80,7 +80,9 @@ class UpdatesTest(unittest.TestCase):
         with mock.patch.object(update_routes, "updates", self.make()):
             self.assertTrue(TestClient(app).get("/api/update").json()["available"])
         self.assertIn("app.include_router(update_router)", read("main.py"))
-        self.assertIn("/api/update", read("templates", "dashboard.html"))
+        self.assertIn("/api/update", read("templates", "_home_cards.html"))
+        for page in ("dashboard.html", "simple_home.html"):
+            self.assertIn('{% include "_home_cards.html" %}', read("templates", page))
 
     def test_version_and_changelog_go_together(self):
         self.assertIsNotNone(updates.numbers(updates.installed()))

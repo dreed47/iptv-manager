@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import requests
 
 import config
+import simple_view
 from m3u_service import do_fetch_m3u, run_hdhr_playlist_build
 from models import Item, SessionLocal, get_app_config, set_app_config
 from redact import redact
@@ -211,7 +212,8 @@ def save_provider(login: Login, answer: dict, streams: int) -> bool:
                 return False
             item.provider_status, item.provider_exp_date = answer["status"], answer["ends"]
             for key, value in ((PROVIDER, item.id), (STATE, GETTING),
-                               ("hdhr_provider_id", item.id), ("hdhr_stream_provider_id", item.id)):
+                               ("hdhr_provider_id", item.id), ("hdhr_stream_provider_id", item.id),
+                               (simple_view.KEY, 1)):
                 set_app_config(db, key, str(value))
             db.commit()
             item_id = item.id

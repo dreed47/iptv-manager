@@ -9,6 +9,12 @@
 {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
 {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
 
+<div class="card">
+  <div class="card-title">Simple view</div>
+  <p class="text-muted text-sm mb-12">{% if simple_view() %}Simple view is on. The menu shows only the everyday pages.{% else %}Shows only the everyday pages: Home, Channels, Movies and series, and Provider. Your settings and players stay as they are, and you can come back at any time.{% endif %}</p>
+  {% include "_view_switch.html" %}
+</div>
+
 <!-- Stream Tester -->
 <div class="card">
   <div class="card-title">Stream Tester</div>

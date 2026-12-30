@@ -2,9 +2,9 @@
 
 {% block title %}Channel Browser — IPTV Manager{% endblock %}
 
-{% block back_link %}<a href="/" class="slim-back">← Dashboard</a>{% endblock %}
+{% block back_link %}{% if not simple_view() %}<a href="/" class="slim-back">← Dashboard</a>{% endif %}{% endblock %}
 
-{% block page_title %}📺 Channel Browser{% endblock %}
+{% block page_title %}📺 {{ 'Channels' if simple_view() else 'Channel Browser' }}{% endblock %}
 
 {% block extra_styles %}
   .container {
@@ -276,6 +276,10 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       allChannels = await res.json();
       if (!Array.isArray(allChannels) || allChannels.length === 0) {
+        {% if simple_view() %}
+        document.getElementById("grid").innerHTML = '<div class="loading-msg">No channels yet. In the IPTV Me app on your TV, search for a channel and add it.</div>';
+        return;
+        {% endif %}
         throw new Error("No channels returned. Make sure at least one IPTV configuration is saved.");
       }
       populateGroups();

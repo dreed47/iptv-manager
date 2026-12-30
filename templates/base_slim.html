@@ -107,6 +107,10 @@
 
     .slim-spacer { flex: 1; }
 
+    .slim-nav { display: flex; gap: 6px; }
+    .slim-nav [aria-current] { color: #fff; background: rgba(59,130,246,0.25); }
+    @media (max-width: 820px) { .slim-nav { display: none; } }
+
     .slim-dark-toggle {
       background: none;
       border: 1px solid #334155;
@@ -259,6 +263,13 @@
     {% block back_link %}<a href="/" class="slim-back">← Back</a>{% endblock %}
     <span class="slim-title">{% block page_title %}IPTV Manager{% endblock %}</span>
     <div class="slim-spacer"></div>
+    {% if simple_view() and active_page|default('') %}
+    <div class="slim-nav">
+      {% for key, href, icon, name, short in simple_menu %}
+      <a href="{{ href }}" class="slim-back"{% if active_page == key %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
     <button class="slim-dark-toggle" onclick="toggleDarkMode()" id="darkToggle" title="Toggle dark mode">
       <span id="darkToggleIcon">🌙</span>
     </button>

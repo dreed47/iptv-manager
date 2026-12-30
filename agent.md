@@ -142,10 +142,14 @@ If the container can't start because of `/dev/net/tun`, see the OpenVPN section 
 
    If `state` is `failed`, tell the user what `problem` says. The page has **Try again** and
    **Change the login**.
-3. Get the provider's number from the list on `$BASE/`: links look like `/providers/1`. Take only
+3. Get the provider's number from the list on `$BASE/providers`: links look like `/providers/1`. Take only
    the number from the page. The examples below use 1.
 
-If the install already has a provider, `$BASE/` opens the dashboard instead. Use that provider, or
+A new install shows Simple view: a short menu with Home, Channels, Movies and series, and Provider.
+**Show everything** on the Home page brings back every page and setting. Pages named later in this
+guide open by address in both views.
+
+If the install already has a provider, `$BASE/` opens the Home page instead. Use that provider, or
 add another one at `$BASE/providers/new`.
 
 **Check:** the search in step 4 finds channels. It answers 404 before a fetch, and 503 while the
@@ -285,7 +289,7 @@ Tell the user, in a few lines:
 - how many channels they have, which are missing, and which have no guide
 - how many people can watch at once
 - how to change channels: `$BASE/hdhomerun`, or ask an agent
-- how to update: the dashboard says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app.
+- how to update: the Home page says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app.
 
 If they want IPTV Me, continue with its `agent.md`.
 

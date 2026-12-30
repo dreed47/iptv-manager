@@ -1,6 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, FileResponse, Response
-from fastapi.templating import Jinja2Templates
 import asyncio
 import time
 import threading
@@ -20,14 +19,17 @@ import m3u_browser_index
 import network_address
 import setup_routes
 import provider_login
+import provider_page
+import simple_view
+import xtream_server_routes as xtream
 from redact import redact
+from simple_view import templates
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 
 
 _FILTER_REFRESH_LOCK = threading.Lock()
@@ -159,6 +161,14 @@ async def index(request: Request, error: str = None, success: str = None):
         return items, epg_count, hdhr_filtered_count, hdhr_has_filtered
 
     items, epg_count, hdhr_filtered_count, hdhr_has_filtered = await asyncio.to_thread(_load_dashboard_context)
+
+    if await asyncio.to_thread(simple_view.is_on):
+        page = await asyncio.to_thread(provider_page.home, hdhr_filtered_count)
+        if page["provider"]:
+            xtream.prepare_catalog(page["provider"]["id"])
+        return HTMLResponse(templates.get_template("simple_home.html").render(
+            error=error, success=success, friendly_name=config.HDHR_FRIENDLY_NAME, active_page="dashboard",
+            address_question=network_address.question(request.headers.get("host")), **page))
 
     # Keep single `item` for templates that still expect it (VPN quick actions etc.)
     item = items[0] if items else None
@@ -391,7 +401,8 @@ async def set_refresh_interval(item_id: int = Form(...), m3u_refresh_hours: int 
 
 
 @router.post("/generate_m3u", response_class=RedirectResponse)
-async def generate_m3u(background_tasks: BackgroundTasks, item_id: int = Form(...)):
+async def generate_m3u(background_tasks: BackgroundTasks, item_id: int = Form(...), next: str = Form("")):
+    back = "/provider" if next == "/provider" else f"/providers/{item_id}"
     def _fetch():
         from models import SessionLocal
         with SessionLocal() as thread_db:
@@ -399,13 +410,18 @@ async def generate_m3u(background_tasks: BackgroundTasks, item_id: int = Form(..
     try:
         ok, msg, _ = await asyncio.to_thread(_fetch)
         if not ok:
-            return RedirectResponse(url=f"/providers/{item_id}?error={urllib.parse.quote(msg)}", status_code=303)
+            if back == "/provider":
+                logger.warning(f"Lists for provider {item_id}: {redact(msg)}")
+                msg = "The provider didn't send its lists. Test the connection, or try again in a few minutes."
+            return RedirectResponse(url=f"{back}?error={urllib.parse.quote(msg)}", status_code=303)
         background_tasks.add_task(queue_refresh_filtered, item_id)
         background_tasks.add_task(_do_epg_refresh)
-        return RedirectResponse(url=f"/providers/{item_id}?success={urllib.parse.quote(msg)}", status_code=303)
+        if back == "/provider":
+            msg = "The lists are up to date."
+        return RedirectResponse(url=f"{back}?success={urllib.parse.quote(msg)}", status_code=303)
     except Exception as e:
         logger.error(f"Failed to generate M3U for item {item_id}: {e}")
-        return RedirectResponse(url=f"/providers/{item_id}?error={urllib.parse.quote(f'Failed to fetch M3U: {redact(e)}')}", status_code=303)
+        return RedirectResponse(url=f"{back}?error={urllib.parse.quote(f'Failed to fetch M3U: {redact(e)}' if back != '/provider' else 'The lists could not be saved. Try again in a few minutes.')}", status_code=303)
 
 @router.post("/generate_filtered_m3u", response_class=RedirectResponse)
 async def generate_filtered_m3u(background_tasks: BackgroundTasks, item_id: int = Form(...), db: Session = Depends(get_db)):

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .playing { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .playing:first-child { border-top: 0; }
+  .playing div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .playing small { display: block; color: var(--text-muted); }
+  a.stat { display: block; margin: 0; color: inherit; text-decoration: none; }
+  a.stat:hover { border-color: var(--primary); }
+  .view-switch { text-align: center; margin: 24px 0; }
+</style>
+
+<div class="page-header">
+  <h1>Home</h1>
+</div>
+
+{% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
+{% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
+
+{% include "_home_cards.html" %}
+
+{% if not channels %}
+<div class="card">
+  <h2 class="card-title">Add your first channels</h2>
+  <p>Your provider is ready. In the IPTV Me app on your TV, search for a channel and add it. Movies and series work right away.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2 class="card-title">Playing now</h2>
+  <div id="playing" aria-live="polite"><p class="text-muted">Checking…</p></div>
+</div>
+
+<div class="grid-auto mb-16 stats">
+  {% for label, value, link, note in [
+    ('Your channels', channels, '/channels', 'In your TV app'),
+    ('Movies', titles.movie|default(0) if ready else none, '/library?kind=movie', 'From your provider' if ready else 'Getting ready'),
+    ('Series', titles.series|default(0) if ready else none, '/library?kind=series', 'From your provider' if ready else 'Getting ready'),
+  ] %}
+  <a href="{{ link }}" class="card stat">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value">{{ '…' if value is none else '{:,}'.format(value or 0) }}</div>
+    <div class="stat-sub">{{ note }}</div>
+  </a>
+  {% endfor %}
+</div>
+
+{% if provider %}
+<div class="card">
+  <h2 class="card-title">Provider</h2>
+  {% include "_provider_state.html" %}
+  <p style="margin-top: 12px;"><a href="/provider" class="btn btn-outline">Change the login</a></p>
+</div>
+{% endif %}
+
+{% include "_view_switch.html" %}
+
+<script>
+(() => {
+  const box = document.getElementById('playing');
+  function line(text) {
+    const p = document.createElement('p');
+    p.className = 'text-muted';
+    p.textContent = text;
+    return p;
+  }
+  function row(stream) {
+    const item = document.createElement('div'), words = document.createElement('div'), time = document.createElement('small');
+    item.className = 'playing';
+    words.textContent = stream.channel;
+    time.textContent = stream.duration;
+    words.append(time);
+    item.append(words);
+    if (stream.session_id) {
+      const stop = document.createElement('button');
+      stop.className = 'btn btn-danger btn-sm';
+      stop.textContent = 'Stop';
+      stop.onclick = async () => {
+        stop.disabled = true;
+        try { await fetch('/api/streams/' + encodeURIComponent(stream.session_id) + '/kill', { method: 'POST' }); } catch (error) { /* the list shows it */ }
+        setTimeout(show, 1200);
+      };
+      item.append(stop);
+    }
+    return item;
+  }
+  async function show() {
+    try {
+      const { streams } = await (await fetch('/api/active_streams')).json();
+      box.replaceChildren(...(streams.length ? streams.map(row) : [line('Nothing is playing.')]));
+    } catch (error) {
+      box.replaceChildren(line('IPTV Manager did not answer. Trying again soon.'));
+    }
+  }
+  show();
+  setInterval(show, 10000);
+})();
+</script>
+{% endblock %}

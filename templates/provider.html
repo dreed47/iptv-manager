@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Provider</h1>
+</div>
+
+{% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
+{% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
+
+<div class="card">
+  <h2 class="card-title">Your account</h2>
+  {% include "_provider_state.html" %}
+  <form method="post" action="/generate_m3u" id="lists" style="margin-top: 12px;">
+    <input type="hidden" name="item_id" value="{{ provider.id }}">
+    <input type="hidden" name="next" value="/provider">
+    <button type="submit" class="btn btn-outline">Get the lists now</button>
+  </form>
+  {% if others > 0 %}<p class="text-muted text-sm" style="margin-top: 12px;">You have {{ others }} more provider{{ '' if others == 1 else 's' }}. {{ 'Select Show everything on the Home page to see them.' if simple_view() else 'They are on the IPTV Providers page.' }}</p>{% endif %}
+</div>
+
+<div class="card" style="max-width: 640px;">
+  <h2 class="card-title">Change the login</h2>
+  {% with test_url="/provider/test", save_url="/provider", save_label="Save", keep_password=true %}{% include "_provider_form.html" %}{% endwith %}
+</div>
+
+<script>
+  document.getElementById('lists').addEventListener('submit', function () {
+    const button = this.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Getting the lists. This can take a few minutes…';
+  });
+</script>
+{% endblock %}

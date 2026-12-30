@@ -13,17 +13,16 @@ import urllib.parse
 import requests
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 import config
 from models import Item, SessionLocal
 from redact import redact
+from simple_view import templates
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
 
 # ---------------------------------------------------------------------------
 # Module-level state

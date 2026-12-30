@@ -41,31 +41,7 @@
 {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
 {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
 
-{% if address_question %}
-<div class="card" id="address">
-  {% if address_question.known %}
-  <h2 class="card-title">Did this computer's address change?</h2>
-  <p>Your players use <strong>{{ address_question.current }}</strong>, but you opened this page at <strong>{{ address_question.suggested }}</strong>.
-    If the old address stopped working, save the new one. Players may need to be set up again.</p>
-  {% else %}
-  <h2 class="card-title">Which address do your players use?</h2>
-  <p>Your TV can't reach this app yet. It needs this computer's address on your home network, such as <code>192.168.1.50</code>.
-    You can find it in this computer's network settings.</p>
-  {% endif %}
-  <form method="post" action="/network_address" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
-    <input type="text" name="host" value="{{ address_question.suggested }}" placeholder="192.168.1.50" required
-      aria-label="This computer's address" autocapitalize="off" autocomplete="off" style="flex: 1 1 200px;">
-    <button type="submit" class="btn btn-primary">Save address</button>
-  </form>
-</div>
-{% endif %}
-
-<details class="card fold" id="update" hidden>
-  <summary>Update available <small id="updateState"></small></summary>
-  <p id="updateNotes" style="white-space: pre-line; overflow-wrap: anywhere;"></p>
-  <p style="margin-top: 10px;">To update, run <code>./update.sh</code> in the <code>iptv-manager</code> folder on the computer that hosts it.
-    It stops every stream for a moment, so do it when nobody is watching. Your settings stay.</p>
-</details>
+{% include "_home_cards.html" %}
 
 <div class="grid-auto mb-16 stats">
   <div class="card" style="margin-bottom: 0;">
@@ -225,14 +201,6 @@
       if (color) el.style.color = color;
     });
   });
-
-  // Quiet when GitHub can't be reached: an update can wait.
-  fetch('/api/update').then(function(r) { return r.json(); }).then(function(u) {
-    if (!u.available) return;
-    document.getElementById('updateState').textContent = u.latest + ', you have ' + u.version;
-    document.getElementById('updateNotes').textContent = u.notes || 'No notes for this version.';
-    document.getElementById('update').hidden = false;
-  }).catch(function() {});
 
   var _vpnRunning = false;
 
