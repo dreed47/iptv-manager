@@ -21,7 +21,7 @@ All variables are optional unless marked **required**. Defaults shown.
 
 | Var | Default | Effect |
 |-----|---------|--------|
-| `HDHR_ADVERTISE_HOST` | `127.0.0.1` | IP that Plex uses to reach this app — set to LAN IP if Plex is on another machine |
+| `HDHR_ADVERTISE_HOST` | worked out | Address players use to reach this app. When empty, the app keeps the home network address you first open it with. A value here always wins |
 | `HDHR_ADVERTISE_PORT` | `APP_PORT` or `5005` | Port advertised to Plex; override only when it differs from `APP_PORT` |
 | `HDHR_SCHEME` | `http` | `http` or `https` — scheme included in the advertised base URL |
 | `HDHR_MODEL` | `HDHR3-US` | Model number shown in Plex (`HDHR3-US`, `HDHR4-2US`, `HDHR5-4US`, …) |
@@ -60,7 +60,7 @@ the engine already holds. Without it (Plex, Jellyfin) playback starts at the lat
 
 | Var | Default | Effect |
 |-----|---------|--------|
-| `STREAM_ENGINE` | `legacy` | `engine` = use the streaming engine; `legacy` = original per-path proxies |
+| `STREAM_ENGINE` | `legacy` (`sample.env` sets `engine`) | `engine` = use the streaming engine; `legacy` = original per-path proxies |
 | `ENGINE_AUDIO_CODEC` | `ac3` | Output audio: `ac3` (Plex-safe), `aac`, or `copy` (pass provider audio through) |
 | `ENGINE_RING_MB` | `32` | Per-channel buffer that viewers read from |
 | `ENGINE_IDLE_SECS` | `15` | Keep a channel's provider connection open this long after the last viewer leaves (fast re-tune). Idle channels are dropped first if a provider's connection limit is reached |

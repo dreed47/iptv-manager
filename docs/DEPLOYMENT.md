@@ -8,13 +8,13 @@ cd iptv-manager
 cp sample.env .env
 ```
 
-Edit `.env` — at minimum set `HDHR_ADVERTISE_HOST` to your machine's LAN IP (or `127.0.0.1` if Plex runs on the same machine).
+`.env` works as it is. To use the built-in VPN, see [OpenVPN](#openvpn) first.
 
 ```sh
 docker compose up -d
 ```
 
-Open the web UI at `http://localhost:5005`.
+Open the web UI at your computer's network address, such as `http://192.168.1.50:5005`. The app keeps that address and gives it to your players. If you open it as `localhost`, the dashboard asks for the address. To change it later, go to **Tools > System information**, or set `HDHR_ADVERTISE_HOST` in `.env`.
 
 ---
 
@@ -26,7 +26,8 @@ Open the web UI at `http://localhost:5005`.
 | `CONTAINER_NAME` | `iptv-app` | Docker container name. Change when running multiple instances to avoid name conflicts. |
 | `RESTART_POLICY` | `unless-stopped` | Docker restart policy. Set to `no` to prevent auto-restart (e.g. during maintenance). Valid values: `no`, `always`, `unless-stopped`, `on-failure`. |
 | `TZ` | `UTC` | Container timezone used for log timestamps. Set to your local tz database name, e.g. `America/New_York`, `America/Chicago`, `Europe/London`. |
-| `HDHR_ADVERTISE_HOST` | `127.0.0.1` | IP address your media server uses to reach this app. Use your LAN IP if they run on separate machines. |
+| `COMPOSE_FILE` | `docker-compose.no-vpn.yml` in `sample.env` | The compose file Docker uses. Set `docker-compose.yml` to use the built-in VPN. Without this line, Docker uses `docker-compose.yml`. |
+| `HDHR_ADVERTISE_HOST` | Worked out by the app | Address your players use to reach this app. When empty, the app keeps the home network address you first open it with. Set `127.0.0.1` only if your media server is on the same machine. |
 | `HDHR_SCHEME` | `http` | Protocol (`http` or `https`). |
 | `HDHR_MODEL` | `HDHR3-US` | HDHomeRun model string reported to media servers. |
 | `HDHR_FRIENDLY_NAME` | `IPTV HDHomeRun` | Device name shown in Plex/Jellyfin/Emby. Useful when running multiple instances. |
@@ -316,7 +317,13 @@ The app can route all outbound container traffic (connections to your IPTV provi
 
 ### Docker Requirements
 
-The provided `docker-compose.yml` already includes the necessary capability and device binding:
+New installs run without the rights the VPN needs. To add them, change this line in `.env`, then run `docker compose up -d`:
+
+```sh
+COMPOSE_FILE=docker-compose.yml
+```
+
+`docker-compose.yml` includes the necessary capability and device binding:
 
 ```yaml
 cap_add:
@@ -436,7 +443,7 @@ SSDP lets media servers find the device without manual IP entry. Disabled by def
 To enable on Linux:
 
 1. Set `HDHR_DISABLE_SSDP=0` in `.env`
-2. Uncomment the `1900:1900/udp` port line in `docker-compose.yml`
+2. Uncomment the `1900:1900/udp` port line in the compose file that `COMPOSE_FILE` in `.env` names
 3. Restart: `./restart_container.sh`
 
 Or toggle it at runtime from the web UI without editing any files.
@@ -519,7 +526,7 @@ curl http://localhost:5005/discover.json
 
 ### Media server can't connect
 
-- Confirm `HDHR_ADVERTISE_HOST` in `.env` is the IP the media server can reach (not `127.0.0.1` if they're on separate machines).
+- Confirm the base URL in **Tools > System information** (or `HDHR_ADVERTISE_HOST` in `.env`) is an address the media server can reach (not `127.0.0.1` if they're on separate machines).
 - Test reachability: `curl http://<host>:5005/discover.json`
 - Allow port 5005 through any firewall: `sudo ufw allow 5005/tcp`
 - Confirm the tuner is listed at `http://<host>:5005/lineup.json` and the `URL` fields contain your machine's IP (not `127.0.0.1`).
@@ -549,6 +556,7 @@ curl http://localhost:5005/discover.json
 ### VPN won't connect
 
 - **Container fails to start with "no such file or directory"** — `/dev/net/tun` does not exist on the host. Run `modprobe tun && echo 'tun' >> /etc/modules` on the Docker host, then recreate the container (`docker compose down && docker compose up -d`). On Proxmox, see the [Proxmox VE / LXC](#proxmox-ve--lxc) section above.
+- **VPN says "/dev/net/tun not available"** — `.env` may still have `COMPOSE_FILE=docker-compose.no-vpn.yml`. Change it to `docker-compose.yml` and run `docker compose up -d`.
 - **Container starts but VPN gets "Operation not permitted" on /dev/net/tun** — The TUN device is present but the container lacks permission. Verify `cap_add: [NET_ADMIN]` and `devices: [/dev/net/tun:/dev/net/tun]` are in `docker-compose.yml` and **recreate** (not just restart) the container. On Proxmox LXC, also confirm the device passthrough is configured in the CT resources.
 - **`modprobe tun` fails with "Module not found"** — You are on a Proxmox VE host; its kernel has TUN built in. Use the LXC device passthrough approach instead — see [Proxmox VE / LXC](#proxmox-ve--lxc) above.
 - Confirm the container has the required capabilities: `docker inspect <container-name> | grep -A5 CapAdd` — you should see `NET_ADMIN`.

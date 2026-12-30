@@ -36,7 +36,7 @@ The provider, channels, movies and addresses in these pictures are made up.
 - **Health Check Endpoint** — `GET /api/health` returns stream reachability as JSON; integrates with Uptime Kuma (JSON Query monitor) and Home Assistant (REST sensor). Skips the test automatically when a live stream is active to avoid interruptions.
 - **Resilient Stream Proxy** — Automatically reconnects on upstream drops. Detects token-expiry errors (407) and session-rejection errors (458) and refreshes the channel lineup immediately for a fresh URL before retrying.
 - **Scheduled M3U Refresh** — Set a refresh interval (in hours) per config so playlists stay current without manual re-fetching.
-- **Docker** — Single `docker-compose.yml` works on macOS and Linux with no changes. VPN support requires `NET_ADMIN` capability and `/dev/net/tun` (already included in the provided compose file).
+- **Docker** — Works on macOS and Linux with no changes. The built-in VPN needs extra rights (`NET_ADMIN` and `/dev/net/tun`). New installs leave them out; to add them, set `COMPOSE_FILE=docker-compose.yml` in `.env`.
 
 ## Set up with an AI agent
 
@@ -55,9 +55,10 @@ It installs the app, builds a starter channel lineup with you, checks the guide,
 git clone https://github.com/dreed47/iptv-manager.git
 cd iptv-manager
 cp sample.env .env
-# Edit .env — set HDHR_ADVERTISE_HOST to your machine's LAN IP
 docker compose up -d
 ```
+
+Then open `http://<this computer's address>:5005` in a browser, such as `http://192.168.1.50:5005`. The app keeps the address you open it with and gives it to your players. If you open it as `localhost`, it asks you for the address.
 
 Open the web UI at `http://localhost:5005` (or `http://<your-ip>:5005`).
 
@@ -236,7 +237,8 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `data/` | SQLite database |
 | `logos/` | Optional numbered channel pictures (`15.jpg`). Not in git. |
 | `library/` | Generated `.strm` files (bind-mounted). Not in git. |
-| `docker-compose.yml` | Container definition (includes NET_ADMIN and /dev/net/tun for VPN) |
+| `docker-compose.no-vpn.yml` | Container definition that runs anywhere (new installs use it) |
+| `docker-compose.yml` | The same, with NET_ADMIN and /dev/net/tun for the VPN |
 | `restart_container.sh` | Rebuild and restart via docker compose |
 | `update.sh` | Git pull + rebuild + restart |
 | `VERSION`, `CHANGELOG.md` | This version's number, and what changed in each version |

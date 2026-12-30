@@ -153,6 +153,14 @@
       <div>
         <div class="form-label mb-8">Base URL</div>
         <div class="mono-box">{{ base_url }}</div>
+        {% if can_change_address %}
+        <form method="post" action="/network_address" style="display:flex; gap:8px; margin-top:8px;">
+          <input type="text" name="host" placeholder="192.168.1.50" required aria-label="This computer's address"
+            autocapitalize="off" autocomplete="off" style="flex:1; min-width:0;">
+          <button type="submit" class="btn btn-ghost btn-sm">Change</button>
+        </form>
+        <div class="text-xs text-muted" style="margin-top:6px;">Players use this address. After a change, Plex and Jellyfin may need the tuner added again.</div>
+        {% endif %}
       </div>
       <div>
         <div class="form-label mb-8">Container Name</div>

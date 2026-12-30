@@ -194,6 +194,8 @@ def create_app():
         logger.info("Starting application...")
         init_db()
         logger.info("Database initialized")
+        import network_address
+        network_address.load()
         start_m3u_scheduler()
         logger.info("M3U scheduler started")
         start_library_refresh_scheduler()

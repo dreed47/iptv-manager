@@ -179,7 +179,7 @@
       <p class="mb-8" style="font-weight: 600;">Auto-discovery disabled on macOS to prevent startup hangs.</p>
       <p class="mb-8" style="color: var(--success); font-weight: 600;">✓ Recommended: Add HDHomeRun device manually in Plex instead.</p>
       <p class="text-sm">In Plex → Settings → Live TV &amp; DVR → Set Up Plex DVR → Enter address manually:<br/>
-        <code style="display: inline-block; margin-top: 4px; background: #1e293b; color: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-size: 12px;">http://{{ request.client.host }}:5005</code>
+        <code style="display: inline-block; margin-top: 4px; background: #1e293b; color: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-size: 12px;">{{ base_url }}</code>
       </p>
     </div>
     {% endif %}

@@ -13,7 +13,7 @@ A web-based tool for managing, filtering, and serving IPTV playlists and EPG dat
 
 ```bash
 # Docker (normal usage)
-cp sample.env .env          # edit HDHR_ADVERTISE_HOST at minimum
+cp sample.env .env          # works as it is; new installs run without VPN rights
 docker compose up -d
 
 # Local dev (no Docker)

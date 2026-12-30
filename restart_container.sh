@@ -15,14 +15,23 @@ else
     CONTAINER_NAME=iptv-app
 fi
 
+# COMPOSE_FILE in .env chooses the compose file. Without it, the script uses docker-compose.yml.
+cd "${WD}"
+if [ -f .env ] && grep -qE '^COMPOSE_FILE=.' .env; then
+    unset COMPOSE_FILE
+else
+    COMPOSE_FILE=docker-compose.yml
+    export COMPOSE_FILE
+fi
+
 # Build first: if the build fails, the running copy stays up.
 # shellcheck disable=SC2086
-docker compose -f "${WD}/docker-compose.yml" build ${NO_CACHE}
+docker compose build ${NO_CACHE}
 
 # Stop and remove any stray container with the same name that compose can't own
 docker stop "${CONTAINER_NAME}" 2>/dev/null || true
-docker compose -f "${WD}/docker-compose.yml" rm -f 2>/dev/null || true
+docker compose rm -f 2>/dev/null || true
 
-docker compose -f "${WD}/docker-compose.yml" up -d --force-recreate
+docker compose up -d --force-recreate
 
 echo "Done — container restarted via docker compose"

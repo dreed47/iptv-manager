@@ -11,7 +11,10 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # HDHomeRun emulation
 # ---------------------------------------------------------------------------
-HDHR_ADVERTISE_HOST: str  = os.getenv("HDHR_ADVERTISE_HOST") or os.getenv("PUBLIC_HOST") or "127.0.0.1"
+FALLBACK_HOST: str        = "127.0.0.1"
+_env_host: str            = (os.getenv("HDHR_ADVERTISE_HOST") or os.getenv("PUBLIC_HOST") or "").strip()
+HDHR_ADVERTISE_HOST_SET: bool = bool(_env_host)  # without it, network_address.py works it out
+HDHR_ADVERTISE_HOST: str  = _env_host or FALLBACK_HOST
 HDHR_ADVERTISE_PORT: str  = os.getenv("HDHR_ADVERTISE_PORT") or os.getenv("APP_PORT") or "5005"
 HDHR_SCHEME: str          = os.getenv("HDHR_SCHEME") or "http"
 HDHR_MODEL: str           = os.getenv("HDHR_MODEL", "HDHR3-US")
@@ -21,6 +24,13 @@ HDHR_DISABLE_SSDP: bool   = os.getenv("HDHR_DISABLE_SSDP", "0") == "1"
 
 # Derived — the public base URL Plex and IPTV clients use to reach this server
 ADVERTISED_BASE_URL: str  = f"{HDHR_SCHEME}://{HDHR_ADVERTISE_HOST}:{HDHR_ADVERTISE_PORT}"
+
+
+def set_advertised_host(host: str) -> None:
+    """Change the address players use. Read both names through the module, so the change is seen."""
+    global HDHR_ADVERTISE_HOST, ADVERTISED_BASE_URL
+    HDHR_ADVERTISE_HOST = host
+    ADVERTISED_BASE_URL = f"{HDHR_SCHEME}://{host}:{HDHR_ADVERTISE_PORT}"
 
 # ---------------------------------------------------------------------------
 # Stream proxy tuning

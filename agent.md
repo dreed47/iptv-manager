@@ -87,10 +87,11 @@ Set these in `.env`:
 | Setting | Value |
 |---|---|
 | `APP_PORT` | `5005`, or another free port |
-| `HDHR_ADVERTISE_HOST` | This computer's LAN address, such as `192.168.1.50`. Use `127.0.0.1` only if Plex is on the same computer and nothing else connects. |
+| `COMPOSE_FILE` | Leave `docker-compose.no-vpn.yml`. Use `docker-compose.yml` only if the user wants the built-in VPN. |
+| `HDHR_ADVERTISE_HOST` | This computer's LAN address, such as `192.168.1.50`. If you leave it empty, the app uses the address you first open its web page with. Use `127.0.0.1` only if Plex is on the same computer and nothing else connects. |
 | `HDHR_TUNER_COUNT` | The number of streams the provider allows |
 | `MEMORY_LIMIT` | `2g`. Building the US guide needs more than 1 GB for a moment. |
-| `STREAM_ENGINE` | `engine`. IPTV Me needs it, and two people on the same channel then use one provider stream. |
+| `STREAM_ENGINE` | Leave `engine`. IPTV Me needs it, and two people on the same channel then use one provider stream. |
 | `TZ` | The user's time zone, such as `America/New_York` |
 | `EPG_XML_SOURCES` | Leave unset in the US. For other countries, find the file at [epg.pw](https://epg.pw/), such as `https://epg.pw/xmltv/epg_GB.xml`. |
 
@@ -298,7 +299,7 @@ If they want IPTV Me, continue with its `agent.md`.
 | `/epg.xml` answers 500 | The guide isn't built. If `docker compose ps -a` or `docker inspect` shows the container ran out of memory (`OOMKilled`, exit 137), set `MEMORY_LIMIT=2g` or more and run `docker compose up -d`. Then save the lineup again. |
 | Channel doesn't play, status 429 | The stream limit is reached. Look at `/api/active_streams`. |
 | Status 501 from IPTV Me's channels | `STREAM_ENGINE=engine` is missing in `.env`. Add it and run `docker compose up -d`. |
-| Player can't find the tuner | Add it by address. Check `HDHR_ADVERTISE_HOST` and the firewall. |
+| Player can't find the tuner | Add it by address. Check the base URL in **Tools > System information** and the firewall. |
 | Player shows old channels | Refresh the channel list and guide in that player. |
 | Anything else | Read the last entries of `$BASE/api/logs`, always through `hide_login`. |
 

@@ -17,6 +17,7 @@ import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
 from m3u_service import do_fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
 import m3u_browser_index
+import network_address
 import provider_login
 from redact import redact
 
@@ -119,7 +120,20 @@ def _do_epg_refresh(force: bool = True):
     queue_epg_refresh(force=force)
 
 def get_base_url(request: Request) -> str:
+    network_address.learn(request.headers.get("host"))
     return config.ADVERTISED_BASE_URL
+
+
+@router.post("/network_address")
+async def save_network_address(host: str = Form("")):
+    """Keep the address a person gives for this computer. HDHR_ADVERTISE_HOST in .env wins over it."""
+    if not network_address.is_automatic():
+        return RedirectResponse(url="/?error=The address is set in .env (HDHR_ADVERTISE_HOST). Change it there.", status_code=303)
+    address = network_address.clean(host)
+    if not address:
+        return RedirectResponse(url="/?error=That is not an address. Example: 192.168.1.50", status_code=303)
+    await asyncio.to_thread(network_address.save, address)
+    return RedirectResponse(url="/?success=Players now use this address", status_code=303)
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, error: str = None, success: str = None):
@@ -158,6 +172,7 @@ async def index(request: Request, error: str = None, success: str = None):
         "can_enable_ssdp": not ssdp_disabled_by_env,
         "friendly_name": config.HDHR_FRIENDLY_NAME,
         "active_page": "dashboard",
+        "address_question": network_address.question(request.headers.get("host")),
         "hdhr_filtered_count": hdhr_filtered_count,
         "hdhr_has_filtered": hdhr_has_filtered,
         "hdhr_epg_count": epg_count,
@@ -1211,6 +1226,7 @@ async def tools_page(request: Request, error: str = None, success: str = None):
         "friendly_name": config.HDHR_FRIENDLY_NAME,
         "active_page": "tools",
         "base_url": base_url,
+        "can_change_address": network_address.is_automatic(),
         "hdhr_running": hdhomerun_emulator.is_running(),
         "provider_count": provider_count,
         "mqtt_device_count": mqtt_device_count,

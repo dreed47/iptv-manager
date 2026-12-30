@@ -155,7 +155,8 @@ def start_vpn(config_str: str, username: str, password: str) -> tuple[bool, str]
 
         if not os.path.exists("/dev/net/tun"):
             return False, (
-                "/dev/net/tun not available. On the Docker host run: "
+                "/dev/net/tun not available. If .env has COMPOSE_FILE=docker-compose.no-vpn.yml, "
+                "change it to docker-compose.yml. On the Docker host run: "
                 "modprobe tun && echo 'tun' >> /etc/modules  "
                 "then recreate the container (docker compose down && docker compose up -d)."
             )
