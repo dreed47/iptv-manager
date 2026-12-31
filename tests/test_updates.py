@@ -79,6 +79,8 @@ class UpdatesTest(unittest.TestCase):
         app.include_router(update_routes.router)
         with mock.patch.object(update_routes, "updates", self.make()):
             self.assertTrue(TestClient(app).get("/api/update").json()["available"])
+            with mock.patch.dict(os.environ, {"UPDATE_COMMAND": "sh ~/iptv/update.sh"}):
+                self.assertEqual(TestClient(app).get("/api/update").json()["command"], "sh ~/iptv/update.sh")
         self.assertIn("app.include_router(update_router)", read("main.py"))
         self.assertIn("/api/update", read("templates", "_home_cards.html"))
         for page in ("dashboard.html", "simple_home.html"):

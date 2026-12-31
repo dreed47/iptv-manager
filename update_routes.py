@@ -13,4 +13,5 @@ updates = Updates(on=os.getenv("UPDATE_CHECK", "on").strip().lower() != "off")
 
 @router.get("/api/update")
 def api_update():
-    return updates.state()
+    # The command that updates this install, when IPTV Me came with it.
+    return {**updates.state(), "command": os.getenv("UPDATE_COMMAND", "")}

@@ -11,6 +11,8 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       STREAM_ENGINE: engine
+      UPDATE_CHECK: ${UPDATE_CHECK:-on}
+      UPDATE_COMMAND: ${UPDATE_COMMAND:-sh ~/iptv/update.sh}
       IPTV_ME_URL: http://iptv-me:5110
       IPTV_ME_PORT: ${ME_PORT:-5110}
       IPTV_ME_INSIDE_URL: http://iptv-manager:5005     # a firewall can block the home address
@@ -52,6 +54,7 @@ services:
       TZ: ${TZ:-UTC}
       TMDB_KEY: ${TMDB_KEY:-}
       UPDATE_CHECK: ${UPDATE_CHECK:-on}
+      UPDATE_COMMAND: ${UPDATE_COMMAND:-sh ~/iptv/update.sh}
     ports:
       - "${ME_PORT:-5110}:5110"
     volumes:

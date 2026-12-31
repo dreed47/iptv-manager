@@ -4,7 +4,7 @@
 <details class="card fold" id="update" hidden>
   <summary>Update available <small id="updateState"></small></summary>
   <p id="updateNotes" style="white-space: pre-line; overflow-wrap: anywhere;"></p>
-  <p style="margin-top: 10px;">To update, run <code>./update.sh</code> in the <code>iptv-manager</code> folder on the computer that hosts it.
+  <p style="margin-top: 10px;">To update, run <span id="updateCommand"><code>./update.sh</code> in the <code>iptv-manager</code> folder</span> on the computer that hosts it.
     It stops every stream for a moment, so do it when nobody is watching. Your settings stay.</p>
 </details>
 <script>
@@ -13,6 +13,11 @@
     if (!u.available) return;
     document.getElementById('updateState').textContent = u.latest + ', you have ' + u.version;
     document.getElementById('updateNotes').textContent = u.notes || 'No notes for this version.';
+    if (u.command) {
+      var code = document.createElement('code');
+      code.textContent = u.command;
+      document.getElementById('updateCommand').replaceChildren(code);
+    }
     document.getElementById('update').hidden = false;
   }).catch(function() {});
 </script>
