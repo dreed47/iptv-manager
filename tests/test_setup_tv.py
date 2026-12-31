@@ -40,7 +40,7 @@ class PagesTest(PagesCase):
 
     def test_unfinished_setup_comes_first(self):
         with mock.patch("setup_routes.next_page", return_value="/setup"):
-            for path in ("/setup/try", "/setup/popular", "/setup/tv"):
+            for path in ("/setup/try", "/setup/popular", "/setup/teams", "/setup/tv"):
                 self.assertEqual(self.get(path).headers["location"], "/setup")
 
     def test_why_a_channel_does_not_play(self):

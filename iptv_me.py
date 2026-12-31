@@ -1,5 +1,5 @@
 """Sets up IPTV Me when both apps were installed together: where this app is, who watches, the first
-favorites and the key for the streaming rows.
+favorites, the key for the streaming rows and the teams.
 
 IPTV_ME_URL is set by one-install/compose.yml. Without it, nothing here does anything.
 """
@@ -131,6 +131,36 @@ def save_key(key: str) -> str:
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
         logger.warning("IPTV Me did not take the TMDB key: %s", type(exc).__name__)
         return "IPTV Me doesn't answer. Try again in a minute, or choose Skip and add the key later."
+    return ""
+
+
+def sports() -> list[dict]:
+    """The teams to choose from, by sport. Empty when IPTV Me isn't here, or when the house already has teams."""
+    if not config.IPTV_ME_URL:
+        return []
+    try:
+        reply = requests.get(f"{config.IPTV_ME_URL}/api/settings", timeout=10)
+        reply.raise_for_status()
+        if any(reply.json()["teams"].values()):
+            return []
+        reply = requests.get(f"{config.IPTV_ME_URL}/api/sports", timeout=10)
+        reply.raise_for_status()
+        return [{"key": key, "name": sport["name"], "teams": sorted(sport["teams"].items(), key=lambda team: team[1])}
+                for key, sport in reply.json().items()]
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("IPTV Me did not send its teams: %s", exc)
+        return []
+
+
+def add_teams(wanted: list[dict]) -> str:
+    """Add each {"sport", "team"} to the favorite teams. Returns what went wrong, in words for the page. Safe to repeat."""
+    try:
+        for team in wanted:
+            path = f"{quote(team['sport'], safe='')}/{quote(team['team'], safe='')}"
+            requests.put(f"{config.IPTV_ME_URL}/api/teams/{path}", timeout=10).raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning("IPTV Me did not take the teams: %s", exc)
+        return "IPTV Me didn't save the teams. Try again in a minute, or choose Skip and pick them later on the TV."
     return ""
 
 

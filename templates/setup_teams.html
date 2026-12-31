@@ -1,0 +1,102 @@
+{% extends "base_slim.html" %}
+{% block title %}Your teams{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}Your teams{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 640px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    .setup input[type="search"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
+    .setup details { border-bottom: 1px solid var(--border); }
+    .setup summary { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+    .setup summary::before { content: '▸'; width: 1em; color: var(--text-muted); }
+    .setup details[open] summary::before { content: '▾'; }
+    .setup summary span { margin-left: auto; color: var(--text-muted); font-weight: 400; }
+    .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); padding-bottom: 12px; }
+    .teams label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+    .teams label[hidden], .setup details[hidden] { display: none; }
+    .teams input { width: 20px; height: 20px; flex: none; }
+    .problem { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin-top: 16px; line-height: 1.5; }
+{% endblock %}
+{% block content %}
+<div class="setup">
+  <form class="card" id="form">
+    <h1>Which teams do you follow?</h1>
+    <p class="lead">Their games come first on the Games page of your TV. Everyone in the house shares this list. You can also choose teams later, on the TV.</p>
+    <input type="search" id="find" autocomplete="off" aria-label="Find a team" placeholder="Find a team">
+    {% for sport in sports %}
+    <details>
+      <summary>{{ sport.name }} <span></span></summary>
+      <div class="teams">
+        {% for code, name in sport.teams %}
+        <label><input type="checkbox" data-sport="{{ sport.key }}" value="{{ code }}"> {{ name }}</label>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+    <p id="none" hidden>No team has that name.</p>
+    <div class="problem" id="problem" role="alert" hidden></div>
+    <div class="buttons">
+      <button class="btn btn-success" id="save">Continue</button>
+      <a class="btn btn-outline" href="/setup/tv">Skip</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+  const get = id => document.getElementById(id);
+  const sports = [...document.querySelectorAll('details')];
+
+  function say(text) {
+    get('problem').textContent = text;
+    get('problem').hidden = !text;
+  }
+
+  function count() {
+    for (const sport of sports) {
+      const chosen = sport.querySelectorAll('input:checked').length;
+      sport.querySelector('summary span').textContent = chosen ? `${chosen} chosen` : '';
+    }
+  }
+
+  get('find').oninput = () => {
+    const words = get('find').value.trim().toLowerCase();
+    for (const sport of sports) {
+      let found = 0;
+      for (const team of sport.querySelectorAll('label')) {
+        team.hidden = !team.textContent.toLowerCase().includes(words);
+        if (!team.hidden) found++;
+      }
+      sport.hidden = !found;
+      sport.open = words !== '' && found > 0;
+    }
+    get('none').hidden = sports.some(sport => !sport.hidden);
+  };
+  get('find').onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+  get('form').onchange = count;
+  count();     // a browser can bring the ticks back after Back
+
+  get('form').onsubmit = async event => {
+    event.preventDefault();
+    const teams = [...document.querySelectorAll('.teams input:checked')].map(box => ({sport: box.dataset.sport, team: box.value}));
+    if (!teams.length) return say('Choose a team, or choose Skip.');
+    say('');
+    get('save').disabled = true;
+    try {
+      const reply = await fetch('/setup/teams', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(teams)});
+      const answer = await reply.json();
+      if (answer.ok) return location.href = '/setup/tv';
+      say(answer.message || "That didn't work. Try again.");
+    } catch (error) {
+      say("This app doesn't answer. Try again in a minute.");
+    }
+    get('save').disabled = false;
+  };
+</script>
+{% endblock %}

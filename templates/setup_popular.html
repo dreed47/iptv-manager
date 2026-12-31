@@ -32,7 +32,7 @@
     <div class="problem" id="problem" role="alert" hidden></div>
     <div class="buttons">
       <button class="btn btn-success" id="save">Continue</button>
-      <a class="btn btn-outline" href="/setup/tv">Skip</a>
+      <a class="btn btn-outline" href="/setup/teams">Skip</a>
     </div>
     <small>IPTV Me uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes from JustWatch.</small>
   </form>
@@ -57,7 +57,7 @@
     try {
       const reply = await fetch('/setup/popular', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})});
       const answer = await reply.json();
-      if (answer.ok) return location.href = '/setup/tv';
+      if (answer.ok) return location.href = '/setup/teams';
       say(answer.message || "That didn't work. Try again.");
     } catch (error) {
       say("This app doesn't answer. Try again in a minute.");

@@ -193,7 +193,7 @@ def popular_page():
     if page := next_page():
         return RedirectResponse(page, status_code=303)
     if not iptv_me.needs_key():
-        return RedirectResponse("/setup/tv", status_code=303)
+        return RedirectResponse("/setup/teams", status_code=303)
     return HTMLResponse(templates.get_template("setup_popular.html").render({}))
 
 
@@ -206,6 +206,30 @@ def save_key(body: Key):
     if not config.IPTV_ME_URL:
         raise HTTPException(status_code=404)
     problem = iptv_me.save_key(body.key)
+    return {"ok": not problem, "message": problem}
+
+
+@router.get("/setup/teams", response_class=HTMLResponse)
+def teams_page():
+    """The favorite teams for Games. Only when IPTV Me came with this app and has no teams."""
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    sports = iptv_me.sports()
+    if not sports:
+        return RedirectResponse("/setup/tv", status_code=303)
+    return HTMLResponse(templates.get_template("setup_teams.html").render({"sports": sports}))
+
+
+class FavoriteTeam(BaseModel):
+    sport: str = Field(max_length=20, pattern="^[a-z]+$")
+    team: str = Field(max_length=20, pattern="^[A-Za-z0-9&-]+$")
+
+
+@router.post("/setup/teams")
+def add_teams(teams: Annotated[list[FavoriteTeam], Body(max_length=100)]):
+    if not config.IPTV_ME_URL:
+        raise HTTPException(status_code=404)
+    problem = iptv_me.add_teams([team.model_dump() for team in teams])
     return {"ok": not problem, "message": problem}
 
 

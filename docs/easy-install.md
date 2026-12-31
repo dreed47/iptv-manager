@@ -47,7 +47,8 @@ Each page leads to the next one.
 4. **Try a channel.** If one plays here, your provider works. If one doesn't, try another.
 5. **Who watches TV?** Add a name for each person. Tick **Kids** for children.
 6. **Show what's popular on Netflix and others?** This adds rows of popular titles to the TV. The page helps you get the free key they need. You can skip it and do it later.
-7. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
+7. **Which teams do you follow?** Their games come first on the TV's **Games** page. You can skip this too, and choose teams later on the TV.
+8. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
 
 ## Part 3: On the TV
 
