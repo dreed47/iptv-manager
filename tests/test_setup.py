@@ -161,7 +161,11 @@ class FirstSetup(SetupCase):
             self.assertEqual(models.get_app_config(db, "hdhr_provider_id"), str(item.id))
         self.assertEqual(self.goes("/"), 200)
         self.assertEqual(self.goes("/setup"), "/")
-        self.assertIn("Continue", self.page("/setup/progress"))
+        page = self.page("/setup/progress")
+        self.assertIn("Continue", page)
+        # The page's script writes a count in every row, and stops at a row without a place for it.
+        for step in provider_setup.STEPS:
+            self.assertRegex(page, rf'<li data-step="{step}">[^<]+<b></b></li>')
         self.assertFalse(self.save()["ok"])
         self.item()
 
