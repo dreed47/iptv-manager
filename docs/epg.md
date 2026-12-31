@@ -18,10 +18,11 @@ EPG is rebuilt automatically when the cache is older than `EPG_CACHE_HOURS` (def
 |----------|--------|-------|
 | 1 | **Explicit override** | Set via EPG Channel Mapping page — always wins |
 | 2 | **tvg-id match** | Our M3U `tvg-id` == source `<channel id>` — cleanest match |
-| 3 | **Normalized name match** | Strips provider prefix (`US:`, `SLING:`, `GO:`, `PRIME:`, `24/7:`), HD/SD suffix, punctuation; handles aliases |
-| 4 | **Dup propagation** | Same channel appearing with different tvg-ids across providers inherits an already-matched result |
+| 3 | **Same name** | Names that say the same, such as `US: A&E HD` and `A and E HD East`. A Spanish or Pacific feed isn't the same channel |
+| 4 | **Similar name** | Only for channels that nothing above found. Strips provider prefix (`US:`, `SLING:`, `GO:`, `PRIME:`, `24/7:`), HD/SD suffix, punctuation; handles aliases |
+| 5 | **Dup propagation** | Same channel appearing with different tvg-ids across providers inherits an already-matched result |
 
-`24/7:` loop channels are skipped during name matching (no broadcast schedule to match) but still get placeholder blocks.
+A source channel without any programs is never picked by itself. `24/7:` loop channels are skipped during name matching (no broadcast schedule to match) but still get placeholder blocks.
 
 ### EPG Channel Mapping page
 
@@ -31,7 +32,7 @@ Use this when auto-matching picks the wrong channel or fails entirely. Enter the
 
 Match status badges:
 - **tvg-id ✓** — matched by direct tvg-id comparison
-- **Name ✓** — matched by normalized display name
+- **Name ✓** — matched by the same or a similar name
 - **Dup match** — inherited from another instance of the same channel
 - **Override** — explicit mapping you set
 - **No match** — will get placeholder blocks only

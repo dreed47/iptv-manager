@@ -58,6 +58,7 @@ _ALSO = {
     "paramount with showtime": "showtime",
     "paramount plus with showtime": "showtime",
     "showtime paramount": "showtime",
+    "showtime paramount plus": "showtime",
     "hsn home shopping": "hsn",
     "home shopping": "hsn",
     "hallmark movies and mysteries": "hallmark mystery",
@@ -71,6 +72,14 @@ _ALSO = {
     "accu weather": "accuweather",
     "tv land": "tvland",
     "tru": "trutv",
+    "c span": "cspan",
+    "c span 1": "cspan",
+    "cspan 1": "cspan",
+    "c span 2": "cspan 2",
+    "c span 3": "cspan 3",
+    "espnu": "espn u",
+    "espn news": "espnews",
+    "fxm": "fx movie",
 }
 _KIND_WORDS = ("channel", "network", "tv", "television")
 _PICTURE_WORDS = frozenset(("hd", "fhd", "uhd", "sd", "4k", "hevc"))
@@ -268,6 +277,7 @@ def _words(title: str) -> str | None:
     """The plain name without picture words. The east coast feed is the plain one, the other is "... west"."""
     if _LATER.search(title) or re.search(r"\(alt\w*\b", title, re.IGNORECASE):
         return None
+    title = re.sub(r"(?<=\w)\+", " plus ", title)      # "AMC+" isn't "AMC"
     title = re.sub(r"\((US|USA|[A-Z])\)\s*$", "", title, flags=re.IGNORECASE)
     words = [word for word in _key(title).split() if word not in _PICTURE_WORDS]
     if words and words[-1] == "feed":

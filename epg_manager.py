@@ -5,7 +5,8 @@ Builds a custom XMLTV file by:
   1. Reading all filtered_playlist_*.m3u files to get our channel list
      (tvg-id, tvg-chno, clean name, logo)
   2. Fetching XMLTV data from one or more source URLs (iptv-org US guides)
-  3. Matching our channels to source channels by normalized display name
+  3. Matching our channels to source channels: by tvg-id, then by names that
+     say the same, then by names that look alike
   4. Outputting an XMLTV where channel IDs == our tvg-id values, so Plex
      can auto-match via GuideSourceID without any manual channel mapping
 
@@ -32,6 +33,7 @@ from datetime import datetime, timezone, timedelta
 import config
 import logos
 import requests
+import tvapp_guide
 from services import write_count_to_cache
 
 logger = logging.getLogger(__name__)
@@ -333,6 +335,32 @@ def _find_match(src_norm: str, our_by_norm: dict) -> dict | None:
     return None
 
 
+def _find_by_name(channels: list[dict], src_channels, programmes_by_src_id: dict) -> dict[str, str]:
+    """
+    {tvg_id: source id} for the channels whose names say the same, compared the way the TV app's guide does it:
+    "A&E HD" is "A and E HD East", but "Discovery" isn't "Discovery en Español" and a Pacific feed isn't the plain one.
+    A source channel without programmes is never picked.
+    """
+    home = next((source["country"] for source in tvapp_guide.sources(0) if source["country"]), "US")
+    ids = [ch_elem.get('id', '') for ch_elem in src_channels]
+    names = tvapp_guide._Names(
+        (number, (dn.text or '').strip(), len(programmes_by_src_id[src_id]))
+        for number, (src_id, ch_elem) in enumerate(zip(ids, src_channels)) if programmes_by_src_id.get(src_id)
+        for dn in ch_elem.findall('display-name'))
+    found: dict[str, str] = {}
+    for ch in channels:
+        parts = tvapp_guide.split_name(ch['raw_name'])
+        country = parts and tvapp_guide._country(parts["tag"], home)
+        if not country:
+            continue
+        for tag in ("", country) if country == home else (country,):    # a name without a tag is from the home country
+            number = names.find(tag, parts["title"])
+            if number is not None:
+                found[ch['tvg_id']] = ids[number]
+                break
+    return found
+
+
 # ---------------------------------------------------------------------------
 # Build output XMLTV
 # ---------------------------------------------------------------------------
@@ -411,45 +439,36 @@ def build_epg_xml(our_channels: list[dict], epg_sources: list,
         if ch.get('tvg_id') and not ch.get('epg_skip')
     }
 
-    for src_channels, src_programmes in epg_sources:
-        if src_channels is None:
-            continue
-
-        # Index source programmes by channel id upfront
+    epg_sources = [(channels, programmes) for channels, programmes in epg_sources if channels is not None]
+    for _, src_programmes in epg_sources:
         for prog in (src_programmes or []):
-            sid = prog.get('channel', '')
-            programmes_by_src_id.setdefault(sid, []).append(prog)
+            programmes_by_src_id.setdefault(prog.get('channel', ''), []).append(prog)
 
+    # Passes 1 and 2 look for the right channel in each source, in order. A source channel without programmes
+    # is no use, so it never keeps a channel from a source that has some.
+    for src_channels, _ in epg_sources:
+        # Pass 1: direct tvg-id match — our M3U tvg-id == source channel id.
+        # This is the cleanest match; skips name logic entirely.
         for ch_elem in src_channels:
             src_id = ch_elem.get('id', '')
+            if src_id in our_by_tvg_id and src_id not in matched and programmes_by_src_id.get(src_id):
+                matched[src_id] = {'our': our_by_tvg_id[src_id], 'src_id': src_id, 'method': 'tvgid'}
 
-            # Pass 1: direct tvg-id match — our M3U tvg-id == source channel id.
-            # This is the cleanest match; skips fuzzy name logic entirely.
-            if src_id and src_id in our_by_tvg_id:
-                our_ch = our_by_tvg_id[src_id]
-                if our_ch['tvg_id'] not in matched:
-                    matched[our_ch['tvg_id']] = {'our': our_ch, 'src_id': src_id, 'method': 'tvgid'}
-                    logger.debug(
-                        f"EPG tvg-id match: '{our_ch['clean_name']}' <-> src_id={src_id}"
-                    )
-                    continue
+        # Pass 2: names that say the same
+        left = [ch for tvg_id, ch in our_by_tvg_id.items() if tvg_id not in matched]
+        for tvg_id, src_id in _find_by_name(left, src_channels, programmes_by_src_id).items():
+            matched[tvg_id] = {'our': our_by_tvg_id[tvg_id], 'src_id': src_id, 'method': 'name'}
 
-            # Pass 2: normalized display-name matching (fallback)
-            src_names = [dn.text or '' for dn in ch_elem.findall('display-name')]
-            if not src_names:
+    # Pass 3: names that look alike, only for channels nothing better was found for
+    for src_channels, _ in epg_sources:
+        for ch_elem in src_channels:
+            src_id = ch_elem.get('id', '')
+            if not programmes_by_src_id.get(src_id):
                 continue
-
-            for src_name in src_names:
-                src_name = src_name.strip()
-                if not src_name:
-                    continue
-                src_norm = _normalize(src_name)
-                our_ch = _find_match(src_norm, our_by_norm)
+            for dn in ch_elem.findall('display-name'):
+                our_ch = _find_match(_normalize((dn.text or '').strip()), our_by_norm)
                 if our_ch and our_ch['tvg_id'] not in matched:
                     matched[our_ch['tvg_id']] = {'our': our_ch, 'src_id': src_id, 'method': 'name'}
-                    logger.debug(
-                        f"EPG name match: '{our_ch['clean_name']}' <-> '{src_name}' (src_id={src_id})"
-                    )
                     break  # stop trying more display-names for this source channel
 
     # Apply explicit channel_map overrides — these win over auto-matched results
