@@ -10,6 +10,8 @@
     .recap .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .recap a { color: var(--primary); }
     .phone-address { display: block; color: var(--primary); margin: 12px 0; font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+    .server-home { text-align: right; }
+    .server-home a { display: inline-block; padding: 12px 0; }
     .phones { margin: 0; padding-left: 20px; line-height: 1.5; }
     .phones li + li { margin-top: 8px; }
 {% endblock %}
@@ -47,6 +49,11 @@
       </ul>
     </div>
     {% endif %}
+    {% if phone %}
+    {{ controls.links(back, "", iptv_me_page, "Open IPTV Me") }}
+    <p class="server-home"><a href="{{ next }}">Go to the server's Home page</a></p>
+    {% else %}
     {{ controls.links(back, "", next, "Go to Home") }}
+    {% endif %}
   </div>
 {% endblock %}

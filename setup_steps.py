@@ -76,7 +76,7 @@ def render(template: str, current: str, status_code: int = 200, **values) -> HTM
     page = {
         "steps": steps, "current": current, "number": place + 1, "set_up": ready, "me": me,
         "together": bool(config.IPTV_ME_URL), "iptv_me_page": iptv_me.page_address(),
-        "phone": bool(config.IPTV_ME_URL) and network_address.is_known(), "channel_count": channels,
+        "phone": not current and network_address.is_known() and iptv_me.has_page(), "channel_count": channels,
         "back": steps[place - 1].href if place else "",
         "next": after(current) if current else "/",
         "done": steps[place].done if current else True,

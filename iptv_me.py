@@ -29,6 +29,17 @@ def page_address() -> str:
     return f"http://{config.HDHR_ADVERTISE_HOST}:{config.IPTV_ME_PORT}"
 
 
+def has_page() -> bool:
+    """Whether IPTV Me's page is at its address. An app that was installed separately has to answer there first."""
+    if config.IPTV_ME_URL:
+        return True
+    try:
+        reply = requests.get(f"{page_address()}/api/people", timeout=2, allow_redirects=False)
+        return reply.status_code == 200 and isinstance(reply.json()["people"], list)
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return False
+
+
 def _people(timeout: int = 10) -> list[dict]:
     reply = requests.get(f"{config.IPTV_ME_URL}/api/people", timeout=timeout)
     reply.raise_for_status()

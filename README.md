@@ -77,7 +77,7 @@ The first time takes a few minutes.
 
 **6. Try a channel.** Click one to play it in the browser. If it plays, your provider works.
 
-**7. Connect your TV.** The last page shows the exact address to use, and the steps for IPTV Me, Plex, Jellyfin or Emby.
+**7. Connect your TV.** The last page shows the exact address to use, and the steps for IPTV Me, Plex, Jellyfin or Emby. After that, **Open IPTV Me** takes you to its page, with the steps to put it on your phone.
 
 A bar at the top shows which steps are done. Every step has **Back**, and **Skip** until it's done. You can choose any step in the bar to change it, now or later with **Home** > **Open Setup**.
 

@@ -18,6 +18,17 @@
       if (localStorage.getItem('theme') === 'dark') {
         document.documentElement.classList.add('dark');
       }
+      // IPTV Me's page adds its own address when it opens this app, so the menu can lead back there.
+      // Only an address on the home network counts, so a link from elsewhere can't put its own page in the menu.
+      try {
+        var from = /^#from=(https?:\/\/([a-z0-9.-]+)(:\d+)?)$/i.exec(decodeURIComponent(location.hash));
+        if (from) {
+          if (from[2] === location.hostname || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/.test(from[2])) {
+            sessionStorage.setItem('iptvMe', from[1]);
+          }
+          history.replaceState(history.state, '', location.pathname + location.search);
+        }
+      } catch (e) {}
       var standalone = false;
       try {
         standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator && window.navigator.standalone);
@@ -174,6 +185,7 @@
     }
     .sidebar.collapsed .nav-label { opacity: 0; }
 
+    .to-iptv-me[hidden] { display: none; }
     .nav-item {
       display: flex;
       align-items: center;
@@ -487,6 +499,7 @@
 </head>
 <body>
   <header class="phone-top">
+    <a class="to-iptv-me" hidden>‹ IPTV Me</a>
     <span>🎬 IPTV Manager</span>
     <button type="button" onclick="toggleDarkMode()" aria-label="Switch dark mode">🌗</button>
   </header>
@@ -499,6 +512,9 @@
     <button class="sidebar-toggle" onclick="toggleSidebar()" id="sidebarToggle">◀</button>
 
     <div class="nav-section">
+      <a class="nav-item to-iptv-me" title="Back to IPTV Me" hidden>
+        <span class="nav-icon">‹</span><span class="nav-text">Back to IPTV Me</span>
+      </a>
       <div class="nav-label">Navigation</div>
       {% if simple_view() %}
       {% for key, href, icon, name, short in simple_menu %}
@@ -545,6 +561,12 @@
       </button>
     </div>
   </nav>
+  <script>
+    try {
+      var iptvMe = sessionStorage.getItem('iptvMe');
+      if (iptvMe) document.querySelectorAll('.to-iptv-me').forEach(function(link) { link.href = iptvMe; link.hidden = false; });
+    } catch (e) {}
+  </script>
 
   <div class="main-content">
     <div id="jobsBanner" class="jobs-banner"><span id="jobsBannerText">Background jobs running…</span></div>

@@ -140,7 +140,8 @@ class StepsTest(PagesCase):
             found = self.buttons(page)
             self.assertEqual((found["Back"], found["Skip"]), (before, following), page)
         self.assertEqual(self.buttons("/setup/channels")["Skip"], "/setup/people")
-        self.assertEqual(self.buttons("/setup/finish"), {"Back": "/setup/tv", "Go to Home": "/"})
+        self.assertEqual(self.buttons("/setup/finish"), {"Back": "/setup/tv", "Open IPTV Me": "http://192.168.1.50:5110"})
+        self.assertIn('<a href="/">Go to the server', self.page("/setup/finish"))
 
     def test_a_finished_step_has_no_skip(self):
         self.known |= {"only_me": False, "key": True, "teams": 2}
@@ -160,9 +161,24 @@ class StepsTest(PagesCase):
         self.assertIn("Add to Home Screen", page)
         network_address.is_known.return_value = False       # a wrong address is worse than none
         self.assertNotIn("Put it on your phone", self.page("/setup/finish"))
+        self.assertEqual(self.buttons("/setup/finish"), {"Back": "/setup/tv", "Go to Home": "/"})
+
+    def test_a_separate_iptv_me_has_to_answer(self):
+        def answer(status, body):
+            return mock.Mock(status_code=status, json=mock.Mock(return_value=body))
+        with mock.patch.object(config, "IPTV_ME_URL", ""), mock.patch.object(iptv_me.requests, "get") as get:
+            self.known = None
+            get.return_value = answer(200, {"people": []})
+            self.assertEqual(self.buttons("/setup/finish")["Open IPTV Me"], "http://192.168.1.50:5110")
+            self.assertIn("Put it on your phone", self.page("/setup/finish"))
+            for wrong in (answer(404, {}), answer(200, {"other": 1}), answer(200, [])):
+                get.return_value = wrong
+                self.assertFalse(iptv_me.has_page())
+            get.side_effect = iptv_me.requests.ConnectionError
+            self.assertEqual(self.buttons("/setup/finish")["Go to Home"], "/")
 
     def test_without_iptv_me_the_list_is_shorter(self):
-        with mock.patch.object(config, "IPTV_ME_URL", ""):
+        with mock.patch.object(config, "IPTV_ME_URL", ""), mock.patch("iptv_me.has_page", return_value=False):
             self.known = None
             page = self.page("/setup/finish")
         self.assertNotIn("Streaming", page)
