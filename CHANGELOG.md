@@ -2,6 +2,18 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.3
+
+- Easier start: one command installs IPTV Manager and IPTV Me together on a Linux computer, and one command updates both. If you already run them separately, nothing changes for you.
+- Step-by-step setup: test your provider, pick channels by kind and city, try one in the browser, and connect your TV.
+- Simple view: a short menu for one provider. New installs start with it. Yours stays as it is until you switch.
+- Two accounts with the same provider: each stream uses the first free one.
+- New provider password, username or server address: change it, and live TV keeps working. The saved channel lists follow by themselves.
+- Provider sends an empty list: your channels, movies and series stay.
+- Search forgives misspellings and small words.
+- What else it can do: one page explains the extra features.
+- For the IPTV Me TV app: it can find any channel your provider has, with listings and logos.
+
 ## 0.2
 
 - The dashboard tells you when a new version is ready and shows what changed.
