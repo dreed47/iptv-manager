@@ -2,6 +2,12 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.5
+
+- Installed with the one command? IPTV Me's main page can now update both apps. To get the button, run the install command one more time. It can ask for that computer's password.
+- If a new version can't be built or doesn't answer, the old one comes back by itself.
+- Don't want the button? Set UPDATE_BUTTON=off in the .env file, and run the update command.
+
 ## 0.4
 
 - The one-command install now shows that it is working, with a clock and a progress bar. Updates show it too, starting with the one after this.
