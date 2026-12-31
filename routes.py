@@ -6,6 +6,7 @@ import threading
 from sqlalchemy.orm import Session
 from models import get_db, Item, AppConfig, get_app_config, set_app_config, SessionLocal, get_epg_channel_map, save_epg_channel_map, EpgChannelMap
 from services import create_item, update_item, get_item_context, get_all_item_contexts, get_item_by_slug, generate_slug, get_generated_epg_count, write_count_to_cache
+import apart
 import config
 import logging
 import os
@@ -14,7 +15,7 @@ from hdhomerun_routes import hdhomerun_emulator, get_active_streams, kill_stream
 import urllib.parse
 import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
-from m3u_service import do_fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
+from m3u_service import fetch_m3u, build_filter_config, apply_m3u_filter, refresh_filtered_playlist
 import m3u_browser_index
 import network_address
 import setup_routes
@@ -59,11 +60,8 @@ def queue_refresh_filtered(item_id: int) -> bool:
 
     def _run():
         try:
-            import multiprocessing as mp
             from m3u_service import run_filtered_refresh
-            p = mp.Process(target=run_filtered_refresh, args=(item_id,), daemon=True)
-            p.start()
-            p.join()
+            apart.run(run_filtered_refresh, item_id)
         except Exception as exc:
             logger.warning(f"Failed to start filtered refresh for item {item_id}: {exc}")
         finally:
@@ -103,11 +101,7 @@ def queue_epg_refresh(force: bool = True) -> bool:
         global _EPG_REFRESH_INFLIGHT
         try:
             item_ids, channel_map, time_offset = _resolve_epg_params()
-            import multiprocessing as mp
-            p = mp.Process(target=run_epg_build,
-                           args=(force, item_ids, channel_map, time_offset), daemon=True)
-            p.start()
-            p.join()
+            apart.run(run_epg_build, force, item_ids, channel_map, time_offset)
         except Exception as exc:
             logger.warning(f"EPG refresh failed to start: {exc}")
         finally:
@@ -404,12 +398,8 @@ async def set_refresh_interval(item_id: int = Form(...), m3u_refresh_hours: int 
 @router.post("/generate_m3u", response_class=RedirectResponse)
 async def generate_m3u(background_tasks: BackgroundTasks, item_id: int = Form(...), next: str = Form("")):
     back = "/provider" if next == "/provider" else f"/providers/{item_id}"
-    def _fetch():
-        from models import SessionLocal
-        with SessionLocal() as thread_db:
-            return do_fetch_m3u(item_id, thread_db)
     try:
-        ok, msg, _ = await asyncio.to_thread(_fetch)
+        ok, msg, _ = await asyncio.to_thread(fetch_m3u, item_id)
         if not ok:
             if back == "/provider":
                 logger.warning(f"Lists for provider {item_id}: {redact(msg)}")
@@ -981,8 +971,8 @@ async def handle_hdhomerun_form(
         set_app_config(db, "hdhr_includes", new_includes or None)
 
         try:
-            from m3u_service import build_hdhr_playlist
-            kept, raw_total = await asyncio.to_thread(build_hdhr_playlist)
+            from m3u_service import rebuild_hdhr_playlist
+            kept, raw_total = await asyncio.to_thread(rebuild_hdhr_playlist)
 
             if not new_includes:
                 return RedirectResponse(

@@ -47,7 +47,7 @@ class PoolCase(unittest.TestCase):
         self.engines[key] = SimpleNamespace(
             key=key, item_id=account, finished=False, stopping=False, idle_since=0, label="test",
             consumers=dict.fromkeys(viewers), client_ips=lambda: set(viewers),
-            stop=lambda _reason: self.stopped.append(account))
+            stop=lambda _reason: self.stopped.append(account), wait_ended=lambda _timeout: True)
 
     def movie(self, account, client, title="VOD:5", paused=False):
         session = f"{account}-{client}-{title}"

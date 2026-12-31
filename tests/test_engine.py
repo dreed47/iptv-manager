@@ -12,6 +12,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
+import requests
 from fastapi import HTTPException
 
 import config
@@ -249,6 +250,44 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
         old = await _collect(first, max_seconds=10)                       # old channel's stream ends
         self.assertLess(len(old), len(self.payload))
         self.assertGreater(len(await _collect(switched)), 50_000)
+
+    async def test_switching_away_from_a_silent_channel_is_instant(self):
+        # The provider went quiet, so the old engine is stuck waiting for data. Changing the
+        # channel must neither wait for that nor open the new connection before the old one closed.
+        self.serve(self.long, self.long_seconds, {1001: [{"stall_after": 6}]})
+        with mock.patch.object(config, "ENGINE_STALL_SECS", 20):
+            first = await self.open(1001, "10.0.0.1", max_sessions=1)
+            it = first.body_iterator
+            await it.__anext__()
+            await asyncio.sleep(max(0, self.provider.t0 + 8 - time.monotonic()))
+            (old,) = registry._engines.values()
+            slowest, last = 0.0, time.monotonic()
+
+            async def watch_loop():
+                nonlocal slowest, last
+                while True:
+                    await asyncio.sleep(0.005)
+                    slowest, last = max(slowest, time.monotonic() - last), time.monotonic()
+
+            watcher = asyncio.create_task(watch_loop())
+            began = time.monotonic()
+            old_open_at_connect = []
+            real_get = requests.Session.get
+
+            def get(session, *args, **kwargs):
+                old_open_at_connect.append(not old.finished)
+                return real_get(session, *args, **kwargs)
+
+            with mock.patch.object(requests.Session, "get", get):
+                switched = await self.open(1002, "10.0.0.1", max_sessions=1)
+            took = time.monotonic() - began
+            watcher.cancel()
+            await it.aclose()
+            await switched.body_iterator.aclose()
+        self.assertLess(slowest, 0.3, "the event loop must stay free")
+        self.assertLess(took, 5)
+        self.assertEqual(old_open_at_connect[:1], [False])
+        self.assertFalse(registry._ending)
 
     async def test_unavailable_channel_returns_503(self):
         with self.assertRaises(HTTPException) as ctx:

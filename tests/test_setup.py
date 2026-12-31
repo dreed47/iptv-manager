@@ -117,12 +117,12 @@ class SetupCase(PagesCase):
 
     def fetch(self, works=True, channels=True):
         """A stand-in for the download."""
-        def run(item_id, db, on_step):
+        def run(item_id, on_step):
             on_step("movie", live=7)
             with open(os.path.join(config.M3U_DIR, f"xtream_playlist_{item_id}.m3u"), "w") as f:
                 f.write("#EXTM3U\n" + ("#EXTINF:-1,One\nhttp://x.test/1\n" if channels and works else ""))
             return works, f"Failed http://provider.test/{SECRET}", 0
-        return mock.patch.object(provider_setup, "do_fetch_m3u", side_effect=run)
+        return mock.patch.object(provider_setup, "fetch_m3u", side_effect=run)
 
     def save(self, **form):
         return self.client.post("/setup/provider", data={**FORM, "streams": "2", **form}).json()
@@ -209,11 +209,11 @@ class FirstSetup(SetupCase):
     def test_a_short_no_is_tried_again(self):
         good, seen = [False, False, True], []
 
-        def run(item_id, db, on_step):
+        def run(item_id, on_step):
             seen.append(provider_setup.progress()["again"])
             with self.fetch(works=good.pop(0)):
-                return provider_setup.do_fetch_m3u(item_id, db, on_step=on_step)
-        with mock.patch.object(provider_setup, "do_fetch_m3u", side_effect=run):
+                return provider_setup.fetch_m3u(item_id, on_step=on_step)
+        with mock.patch.object(provider_setup, "fetch_m3u", side_effect=run):
             self.save()
             status = self.finish()
         self.assertEqual((status["state"], status["problem"], status["again"]), ("done", "", False))
@@ -237,7 +237,7 @@ class FirstSetup(SetupCase):
         self.assertEqual(self.goes("/"), 200)
 
     def test_a_crash_is_a_failure(self):
-        with mock.patch.object(provider_setup, "do_fetch_m3u", side_effect=RuntimeError("x")):
+        with mock.patch.object(provider_setup, "fetch_m3u", side_effect=RuntimeError("x")):
             self.save()
             self.assertEqual(self.finish()["state"], "failed")
 

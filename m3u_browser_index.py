@@ -20,6 +20,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+import apart
 import config
 
 logger = logging.getLogger(__name__)
@@ -264,7 +265,7 @@ async def get_browser_index(item_id: int) -> BrowserIndex:
             raise RuntimeError("Search index build failed recently — try again shortly")
 
         try:
-            new_index = await asyncio.to_thread(_build_index, item_id, fingerprint)
+            new_index = await asyncio.to_thread(apart.run, _build_index, item_id, fingerprint)
         except Exception as exc:
             _build_failures[item_id] = time.time()
             logger.error(f"M3U browser index build failed for item {item_id}: {exc}", exc_info=True)

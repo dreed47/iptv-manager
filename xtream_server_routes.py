@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse,
 from sqlalchemy.orm import Session
 from models import get_db, Item, SessionLocal
 from hdhomerun_routes import register_extra_channels, _active_streams, _active_streams_lock, _SESSION_STALE_SECONDS, get_active_stream_count, is_ip_blocked, try_admit_session, KILL_BLOCK_SECONDS, get_provider_session, _is_hls_url
+import apart
 import provider_pool
 from streaming import output_ts, registry
 import asyncio
@@ -25,6 +26,7 @@ import urllib.parse
 import requests
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Optional
 from hls_utils import resolve_hls_variant
 from redact import redact
@@ -634,7 +636,9 @@ async def get_xtream_cache(db: Session, item: Item) -> XtreamCache:
             raise HTTPException(status_code=503, detail="Cache unavailable — build failed recently, try again shortly")
 
         try:
-            new_cache = await asyncio.to_thread(_build_cache, [item], fingerprint)
+            # Only the values the build reads: a database row can't go to another process.
+            plain = SimpleNamespace(id=item.id, name=item.name, xtream_includes=item.xtream_includes)
+            new_cache = await asyncio.to_thread(apart.run, _build_cache, [plain], fingerprint)
         except Exception as exc:
             _build_failures[item.id] = time.time()
             logger.error(f"Xtream cache build failed for item {item.id}: {exc}", exc_info=True)
@@ -1922,6 +1926,7 @@ async def _play_title(title: str, url: str, request: Request, db: Session, home:
         raise HTTPException(
             status_code=429, detail="All provider connections in use", headers={"Retry-After": "30"},
         )
+    await asyncio.to_thread(registry.wait_released, account.id)
     return await _proxy_finite_stream(
         choice.url if choice else url, request, "video/mp4",
         stream_label=title, item_id=account.id, session_id=session_id,

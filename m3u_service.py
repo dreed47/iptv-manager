@@ -15,6 +15,7 @@ import hashlib
 
 import requests
 
+import apart
 import config
 from models import Item, SessionLocal, get_app_config
 from redact import redact
@@ -315,6 +316,16 @@ def do_fetch_m3u(item_id: int, db, on_step=lambda step, **counts: None) -> tuple
     return True, f"Saved {num_records} records ({total_lines} lines) from {source}", total_lines
 
 
+def _fetch_by_id(item_id: int, on_step=lambda step, **counts: None) -> tuple:
+    with SessionLocal() as db:
+        return do_fetch_m3u(item_id, db, on_step=on_step)
+
+
+def fetch_m3u(item_id: int, on_step=lambda step, **counts: None) -> tuple:
+    """do_fetch_m3u in its own process. The lists are large, and streams must not wait for them."""
+    return apart.run(_fetch_by_id, item_id, on_step=on_step)
+
+
 # ---------------------------------------------------------------------------
 # M3U auto-refresh scheduler
 # ---------------------------------------------------------------------------
@@ -373,26 +384,20 @@ def start_m3u_scheduler():
 
                     _defer_counts.pop(item_id, None)
                     try:
-                        with SessionLocal() as db:
-                            item = db.query(Item).filter(Item.id == item_id).first()
-                            if not item:
-                                continue
-                            logger.debug(f"Scheduler: refreshing M3U for item {item_id}")
-                            ok, msg, _ = do_fetch_m3u(item_id, db)
-                            logger.info(f"Scheduler: item {item_id} fetch {'ok' if ok else 'failed'}: {msg}")
-                            if ok:
-                                refresh_filtered_playlist(item)
-                                hdhr_id = get_app_config(db, "hdhr_provider_id")
+                        logger.debug(f"Scheduler: refreshing M3U for item {item_id}")
+                        ok, msg, _ = fetch_m3u(item_id)
+                        logger.info(f"Scheduler: item {item_id} fetch {'ok' if ok else 'failed'}: {msg}")
                         if ok:
-                            from epg_manager import get_epg
+                            apart.run(run_filtered_refresh, item_id)
+                            from epg_manager import run_epg_build
                             from models import get_epg_channel_map
                             with SessionLocal() as epg_db:
+                                hdhr_id = get_app_config(epg_db, "hdhr_provider_id")
                                 epg_item_ids = [int(hdhr_id)] if hdhr_id else None
                                 channel_map = get_epg_channel_map(epg_db)
                                 raw_offset = get_app_config(epg_db, "epg_time_offset_hours")
                                 time_offset = int(raw_offset) if raw_offset is not None else None
-                            get_epg(force_refresh=True, item_ids=epg_item_ids,
-                                    channel_map=channel_map, time_offset_hours=time_offset)
+                            apart.run(run_epg_build, True, epg_item_ids, channel_map, time_offset)
                     except Exception as e:
                         logger.error(f"Scheduler: item {item_id} error: {e}")
             except Exception as e:
@@ -819,10 +824,15 @@ def build_hdhr_playlist() -> tuple[int, int]:
     return kept_total, raw_total
 
 
+def rebuild_hdhr_playlist() -> tuple[int, int]:
+    """build_hdhr_playlist in its own process. Streams must not wait while it reads the full lists."""
+    return apart.run(build_hdhr_playlist)
+
+
 def run_hdhr_playlist_build() -> None:
-    """Entry point for rebuilding HDHR playlist in a background thread/process."""
+    """Rebuild the HDHR playlist from a background thread."""
     try:
-        build_hdhr_playlist()
+        rebuild_hdhr_playlist()
     except Exception as exc:
         logger.warning(f"HDHR playlist build failed: {exc}", exc_info=True)
 

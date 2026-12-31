@@ -219,7 +219,7 @@ class Provider(SimpleCase):
 
     def test_get_lists_comes_back_in_plain_words(self):
         for works, word in ((True, "success"), (False, "error")):
-            with mock.patch("routes.do_fetch_m3u", return_value=(works, "Raw words", 1)), \
+            with mock.patch("routes.fetch_m3u", return_value=(works, "Raw words", 1)), \
                     mock.patch("routes.queue_refresh_filtered"), mock.patch("routes._do_epg_refresh"):
                 for form, start in (({"next": "/provider"}, "/provider?"), ({}, "/providers/2?"),
                                     ({"next": "//bad.test"}, "/providers/2?")):

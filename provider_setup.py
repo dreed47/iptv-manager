@@ -15,7 +15,7 @@ import requests
 
 import config
 import simple_view
-from m3u_service import do_fetch_m3u, run_hdhr_playlist_build
+from m3u_service import fetch_m3u, run_hdhr_playlist_build
 from models import Item, SessionLocal, get_app_config, set_app_config
 from redact import redact
 from services import create_item, update_item
@@ -264,8 +264,7 @@ def _on_step(step: str, **counts) -> None:
 
 def _download(item_id: int) -> str:
     """One try. What went wrong, or nothing."""
-    with SessionLocal() as db:
-        ok, message, _ = do_fetch_m3u(item_id, db, on_step=_on_step)
+    ok, message, _ = fetch_m3u(item_id, on_step=_on_step)
     if not ok:
         logger.warning(f"First setup: {redact(message)}")
         return "Your provider didn't send its channel list. This is often short-lived."

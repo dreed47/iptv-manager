@@ -8,7 +8,7 @@ import re
 import threading
 
 import tvapp_channels
-from m3u_service import _parse_includes, _raw_normalize, build_hdhr_playlist
+from m3u_service import _parse_includes, _raw_normalize, rebuild_hdhr_playlist
 from models import SessionLocal, get_app_config, set_app_config
 
 # (key, label, first number, channels). Each kind has room for its channels before the next one starts.
@@ -171,5 +171,5 @@ async def add(db_path: str, chosen: list[dict], stamp: tuple | None = None) -> i
     """Save the choice and put it in the channel list that players read."""
     added = await asyncio.to_thread(save, db_path, chosen, stamp)
     if added:
-        await asyncio.to_thread(build_hdhr_playlist)
+        await asyncio.to_thread(rebuild_hdhr_playlist)
     return added

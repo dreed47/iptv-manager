@@ -6,6 +6,7 @@ from hdhomerun_emulator import HDHomeRunEmulator
 from hls_utils import resolve_hls_variant
 from streaming import metrics as stream_metrics, output_ts, registry as stream_registry
 import asyncio
+import apart
 import config
 import logging
 import re
@@ -785,7 +786,6 @@ async def serve_epg(db: Session = Depends(get_db)):
     Only includes channels from the configured HDHomeRun provider (or all providers if none set).
     """
     import asyncio
-    import multiprocessing as mp
     from epg_manager import run_epg_build, EPG_CACHE_PATH
     from models import get_epg_channel_map
     hdhr_provider_id = get_app_config(db, "hdhr_provider_id")
@@ -794,13 +794,7 @@ async def serve_epg(db: Session = Depends(get_db)):
     raw_offset = get_app_config(db, "epg_time_offset_hours")
     time_offset = int(raw_offset) if raw_offset is not None else None
 
-    def _build():
-        p = mp.Process(target=run_epg_build,
-                       args=(False, item_ids, channel_map, time_offset), daemon=True)
-        p.start()
-        p.join()
-
-    await asyncio.to_thread(_build)
+    await asyncio.to_thread(apart.run, run_epg_build, False, item_ids, channel_map, time_offset)
     return FileResponse(
         EPG_CACHE_PATH,
         media_type="application/xml",
@@ -812,7 +806,6 @@ async def serve_epg(db: Session = Depends(get_db)):
 async def refresh_epg(db: Session = Depends(get_db)):
     """Force a rebuild of the EPG cache from source URLs."""
     import asyncio
-    import multiprocessing as mp
     from epg_manager import run_epg_build
     from models import get_epg_channel_map
     hdhr_provider_id = get_app_config(db, "hdhr_provider_id")
@@ -821,13 +814,7 @@ async def refresh_epg(db: Session = Depends(get_db)):
     raw_offset = get_app_config(db, "epg_time_offset_hours")
     time_offset = int(raw_offset) if raw_offset is not None else None
 
-    def _build():
-        p = mp.Process(target=run_epg_build,
-                       args=(True, item_ids, channel_map, time_offset), daemon=True)
-        p.start()
-        p.join()
-
-    await asyncio.to_thread(_build)
+    await asyncio.to_thread(apart.run, run_epg_build, True, item_ids, channel_map, time_offset)
     return RedirectResponse(url="/?success=EPG refreshed successfully", status_code=303)
 
 

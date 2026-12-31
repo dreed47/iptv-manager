@@ -299,6 +299,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `mqtt_manager.py` | MQTT singleton manager, polling thread, HA auto-discovery publisher |
 | `models.py` | SQLite database models |
 | `services.py` | Business logic / CRUD |
+| `apart.py` | Runs heavy work (provider lists, guides, catalogs) in a process of its own, so live TV never waits for it |
 | `epg_manager.py` | EPG fetching, name-matching, and XMLTV generation |
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |

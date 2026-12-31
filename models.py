@@ -15,15 +15,20 @@ os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, 'data.db')
 SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH}"
 
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL,
-    connect_args={
-        "check_same_thread": False,
-        "timeout": 5  # 5 second timeout on connections
-    },
-    pool_pre_ping=True,  # Verify connection is still valid before using
-    pool_recycle=3600,  # Recycle connections after 1 hour
-)
+
+def open_database(url: str):
+    return create_engine(
+        url,
+        connect_args={
+            "check_same_thread": False,
+            "timeout": 5  # 5 second timeout on connections
+        },
+        pool_pre_ping=True,  # Verify connection is still valid before using
+        pool_recycle=3600,  # Recycle connections after 1 hour
+    )
+
+
+engine = open_database(SQLALCHEMY_DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

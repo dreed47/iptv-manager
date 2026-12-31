@@ -190,8 +190,10 @@ class ChannelEngine:
         self.finished = False
         self.failure: str | None = None
         self.on_finished = None
+        self.before_start = None                    # called in the engine's thread before it connects
         self._stop = threading.Event()
         self._stop_reason = ""
+        self._ended = threading.Event()
         self._http = requests.Session()
         self._resp = None
         self._proc: subprocess.Popen | None = None
@@ -225,12 +227,19 @@ class ChannelEngine:
             return
         self._stop_reason = reason
         self._stop.set()
-        for close in (lambda: self._resp and self._resp.close(), self._http.close,
-                      lambda: self._proc and self._proc.kill()):
+        # Callers may be on the event loop, so nothing here may wait. Closing the response would:
+        # it needs a lock the engine's thread holds until the provider sends more data. Shutting
+        # the socket down wakes that thread, which then closes the connection itself.
+        for interrupt in (lambda: self._resp is not None and self._resp.raw.shutdown(),
+                          lambda: self._proc and self._proc.kill()):
             try:
-                close()
+                interrupt()
             except Exception:
                 pass
+
+    def wait_ended(self, timeout: float) -> bool:
+        """Wait until the provider connection is closed. Never call this on the event loop."""
+        return self._ended.wait(timeout)
 
     @property
     def stopping(self) -> bool:
@@ -263,6 +272,8 @@ class ChannelEngine:
         reason = "initial"
         prev_max: int | None = None
         try:
+            if self.before_start:
+                self.before_start()
             while not self._stop.is_set():
                 if failures:
                     if not self.ring.joinable and failures > config.ENGINE_START_RETRIES:
@@ -291,6 +302,8 @@ class ChannelEngine:
                     if self._note_bad() and self._failover():
                         failures = 0
                     continue
+                if self._stop.is_set():
+                    break                          # stopped while connecting
                 self._monitor.new_session(reason)
                 session_start = time.monotonic()
                 produced = self._run_session(rewriter, splitter, prev_max)
@@ -325,7 +338,10 @@ class ChannelEngine:
         finally:
             self.ring.close()
             self.finished = True
+            if self._resp is not None:
+                self._resp.close()
             self._http.close()
+            self._ended.set()
             if self._obs:
                 stream_metrics.release(self._obs)
             reason = self._stop_reason or self.failure or self._end_reason or "ended"

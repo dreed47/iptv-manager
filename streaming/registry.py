@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import config
 from streaming import metrics as stream_metrics
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _engines: dict[tuple, ChannelEngine] = {}
+_ending: list[ChannelEngine] = []     # told to stop, provider connection maybe still open
+_RELEASE_WAIT_SECS = 2.0
 
 
 class BudgetExceeded(Exception):
@@ -51,11 +54,12 @@ def acquire(item_id: int, url: str, label: str, max_sessions: int, consumer: Con
                 _engines.pop(v.key, None)
         engine = ChannelEngine(item_id, url, label, name)
         engine.on_finished = _forget
+        engine.before_start = lambda: wait_released(item_id)
         engine.attach(consumer)
         _engines[key] = engine
     for v in victims:
         logger.info(f"Engine preempted [{v.label}] for [{label}] (provider {item_id} at {max_sessions} connection(s))")
-        v.stop("preempted")
+        _stop(v, "preempted")
     engine.start()
     return engine
 
@@ -77,7 +81,7 @@ def make_room(item_id: int, client_ip: str, max_sessions: int) -> bool:
             _engines.pop(v.key, None)
     for v in victims:
         logger.info(f"Engine preempted [{v.label}] for a movie (provider {item_id} at {max_sessions} connection(s))")
-        v.stop("preempted")
+        _stop(v, "preempted")
     return True
 
 
@@ -93,7 +97,7 @@ def release(engine: ChannelEngine, consumer: Consumer) -> None:
     if remaining:
         return
     if consumer.killed:
-        engine.stop("killed by admin")
+        _stop(engine, "killed by admin")
         return
     timer = threading.Timer(config.ENGINE_IDLE_SECS, _stop_if_idle, args=(engine,))
     timer.daemon = True
@@ -106,11 +110,30 @@ def _stop_if_idle(engine: ChannelEngine) -> None:
             return
         if _engines.get(engine.key) is engine:
             del _engines[engine.key]
-    engine.stop(f"idle {config.ENGINE_IDLE_SECS}s")
+    _stop(engine, f"idle {config.ENGINE_IDLE_SECS}s")
+
+
+def _stop(engine: ChannelEngine, reason: str) -> None:
+    with _lock:
+        if not engine.finished and engine not in _ending:
+            _ending.append(engine)
+    engine.stop(reason)
+
+
+def wait_released(item_id: int) -> None:
+    """Wait (briefly) until the provider's stopped channels have let go of their connections, so
+    a new one isn't refused for being one too many. Never call this on the event loop."""
+    deadline = time.monotonic() + _RELEASE_WAIT_SECS
+    with _lock:
+        ending = [e for e in _ending if e.item_id == item_id]
+    for e in ending:
+        e.wait_ended(max(0.0, deadline - time.monotonic()))
 
 
 def _forget(engine: ChannelEngine) -> None:
     with _lock:
+        if engine in _ending:
+            _ending.remove(engine)
         if _engines.get(engine.key) is engine:
             del _engines[engine.key]
 
@@ -144,4 +167,4 @@ def stop_all() -> None:
         engines = list(_engines.values())
         _engines.clear()
     for e in engines:
-        e.stop("shutdown")
+        _stop(e, "shutdown")
