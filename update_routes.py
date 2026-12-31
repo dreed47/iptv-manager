@@ -8,7 +8,8 @@ from fastapi import APIRouter
 from updates import Updates
 
 router = APIRouter()
-updates = Updates(on=os.getenv("UPDATE_CHECK", "on").strip().lower() != "off")
+updates = Updates(on=os.getenv("UPDATE_CHECK", "on").strip().lower() != "off",
+                  beta=os.getenv("UPDATE_BETA", "").strip().lower() == "on")
 
 
 @router.get("/api/update")

@@ -285,6 +285,8 @@ Your settings stay. If the new version can't be built, the running one stays up.
 
 The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and run the update command. See [CHANGELOG.md](CHANGELOG.md) for all versions.
 
+GitHub counts how often each file of a release is downloaded, and shows only totals. [This page](https://dreed47.github.io/iptv-me/) has the numbers. The apps themselves send no statistics.
+
 ## File Structure
 
 | File/Dir | Purpose |
@@ -335,6 +337,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `docker-compose.yml` | The same, with NET_ADMIN and /dev/net/tun for the VPN |
 | `restart_container.sh` | Rebuild and restart via docker compose |
 | `update.sh` | Git pull + rebuild + restart |
+| `release.sh` | Publishes a version on GitHub (project owner only) |
 | `VERSION`, `CHANGELOG.md` | This version's number, and what changed in each version |
 
 ## Media Server Setup

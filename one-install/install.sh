@@ -140,25 +140,29 @@ newest() {
     case $tag in */releases/tag/?*) printf '%s' "${tag##*/}" ;; *) return 1 ;; esac
 }
 
-# fetch <folder> <file that must be in it> <address>
+# fetch <folder> <file that must be in it> <address> [address to try next]
 fetch() {
     mkdir -p "$NEW/$1"
-    get "$3" -o "$TMP/$1.tar.gz" && tar -xzf "$TMP/$1.tar.gz" -C "$NEW/$1" --strip-components=1 --no-same-owner &&
+    { get "$3" -o "$TMP/$1.tar.gz" 2>/dev/null || get "${4:-$3}" -o "$TMP/$1.tar.gz"; } && tar -xzf "$TMP/$1.tar.gz" -C "$NEW/$1" --strip-components=1 --no-same-owner &&
         [ -f "$NEW/$1/$2" ] || stop "The download didn't work. Nothing has changed. Try again later."
 }
 
+# GitHub counts how often a release's own files are downloaded, and nothing about who did it. That number tells
+# how many homes a release reaches. Without such a file, the same code comes from GitHub's copy of the project.
 download() {
     rm -rf "$NEW"
     if [ -z "${IPTV_MANAGER_TAR:-}" ]; then
         tag=$(newest $MANAGER) || stop "GitHub can't be reached. Nothing has changed. Try again later."
-        IPTV_MANAGER_TAR=$MANAGER/archive/refs/tags/$tag.tar.gz
+        IPTV_MANAGER_TAR=$MANAGER/releases/download/$tag/iptv-manager.tar.gz
+        MANAGER_NEXT=$MANAGER/archive/refs/tags/$tag.tar.gz
     fi
     if [ -z "${IPTV_ME_TAR:-}" ]; then
         tag=$(newest $ME) || stop "GitHub can't be reached. Nothing has changed. Try again later."
-        IPTV_ME_TAR=$ME/archive/refs/tags/$tag.tar.gz
+        IPTV_ME_TAR=$ME/releases/download/$tag/iptv-me-server.tar.gz
+        ME_NEXT=$ME/archive/refs/tags/$tag.tar.gz
     fi
-    fetch iptv-manager one-install/compose.yml "$IPTV_MANAGER_TAR"
-    fetch iptv-me server/Dockerfile "$IPTV_ME_TAR"
+    fetch iptv-manager one-install/compose.yml "$IPTV_MANAGER_TAR" "${MANAGER_NEXT:-}"
+    fetch iptv-me server/Dockerfile "$IPTV_ME_TAR" "${ME_NEXT:-}"
 }
 
 version() { cat "$1" 2>/dev/null || printf none; }

@@ -2,6 +2,10 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.7
+
+- Small changes behind the scenes. Nothing looks or works differently.
+
 ## 0.6
 
 - Live TV no longer freezes for a moment while IPTV Manager reads your provider's list or builds the guide.

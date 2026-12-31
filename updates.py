@@ -7,10 +7,12 @@ import re
 import threading
 import time
 import urllib.request
+from functools import partial
 
 logger = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEED = "https://api.github.com/repos/dreed47/iptv-manager/releases/latest"
+FEED = "https://api.github.com/repos/dreed47/iptv-manager/releases/latest"      # never a pre-release
+BETA_FEED = "https://api.github.com/repos/dreed47/iptv-manager/releases?per_page=10"
 FRESH_SECONDS = 6 * 3600
 RETRY_SECONDS = 900
 MAX_BYTES = 1_000_000
@@ -33,20 +35,27 @@ def numbers(version):
     return tuple(parts)
 
 
-def fetch_release():
-    """GitHub's newest release. The request says nothing about this household or its version."""
-    request = urllib.request.Request(FEED, headers={"User-Agent": "update-check", "Accept": "application/vnd.github+json"})
+def newest(releases):
+    return max((r for r in releases if not r.get("draft") and numbers(r.get("tag_name"))), key=lambda r: numbers(r["tag_name"]))
+
+
+def fetch_release(beta=False):
+    """GitHub's newest release, or with beta the newest one of any kind.
+    The request says nothing about this household or its version."""
+    request = urllib.request.Request(BETA_FEED if beta else FEED, headers={"User-Agent": "update-check", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(request, timeout=8) as reply:
         body = reply.read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
         raise ValueError("release answer is too large")
-    return json.loads(body)
+    answer = json.loads(body)
+    return newest(answer) if beta else answer
 
 
 class Updates:
-    def __init__(self, fetch=fetch_release, on=True, version=None, clock=time.monotonic):
+    def __init__(self, fetch=None, on=True, version=None, clock=time.monotonic, beta=False):
         self.version = version or installed()
-        self._fetch, self._on, self._clock = fetch, on, clock
+        self.beta = beta        # a home that tries new versions before everybody else
+        self._fetch, self._on, self._clock = fetch or partial(fetch_release, beta), on, clock
         self._lock = threading.Lock()
         self._next = None
         self._latest, self._notes = None, ""

@@ -449,6 +449,19 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertIn("An update is running already.", said)
 
+    def test_the_code_comes_from_the_release_or_else_from_the_project(self):
+        part = """NEW=$DIR/.new; newest() { echo v9; }
+            get() { echo "$1" >>"$DIR/asked"; case $1 in *REFUSED*) return 22 ;; esac; echo x >"$3"; }
+            tar() { case $4 in */iptv-me) f=server/Dockerfile ;; *) f=one-install/compose.yml ;; esac
+                mkdir -p "$4/${f%/*}"; echo x >"$4/$f"; }
+            download; cat "$DIR/asked" """
+        asset = "https://github.com/dreed47/{}/releases/download/v9/{}\n"
+        files = [asset.format("iptv-manager", "iptv-manager.tar.gz"), asset.format("iptv-me", "iptv-me-server.tar.gz")]
+        copies = [f"https://github.com/dreed47/{app}/archive/refs/tags/v9.tar.gz\n" for app in ("iptv-manager", "iptv-me")]
+        self.assertEqual(self.run_part(part.replace("REFUSED", "nothing"), "")[:2], (0, "".join(files)))
+        self.assertEqual(self.run_part(part.replace("REFUSED", "/download/"), "")[:2],
+                         (0, files[0] + copies[0] + files[1] + copies[1]))
+
     def test_the_button_says_how_it_went(self):
         ask = 'mkdir -p "$ASK/now" "$SAID"; BUTTON=yes; pressed; ls "$ASK"; cat "$SAID/state"; '
         self.assertEqual(self.run_part(ask + '(stop "No internet.") 2>/dev/null || cat "$SAID/state"', "")[1],

@@ -1,4 +1,5 @@
 """The check for a newer release. It never reaches the internet here."""
+import json
 import os
 import re
 import unittest
@@ -60,6 +61,17 @@ class UpdatesTest(unittest.TestCase):
         for odd in (OSError(), {}, [], {"tag_name": None}, {"tag_name": "beta 1"}):
             self.answer = odd
             self.assertEqual(self.make().state(), {"version": "0.2", "latest": None, "available": False, "notes": ""})
+
+    def test_a_beta_home_gets_the_newest_of_any_kind_and_others_ask_for_the_official_one(self):
+        rows = [{"tag_name": "v0.9"}, {"tag_name": "v0.21", "draft": True}, {"tag_name": "nightly"},
+                {"tag_name": "v0.20", "prerelease": True, "body": "- New"}, {"tag_name": "v0.19"}]
+        for beta, answer, feed, latest in ((True, rows, updates.BETA_FEED, "0.20"), (False, rows[-1], updates.FEED, "0.19")):
+            reply = mock.MagicMock()
+            reply.__enter__.return_value.read.return_value = json.dumps(answer).encode()
+            with mock.patch.object(updates.urllib.request, "urlopen", return_value=reply) as opened:
+                self.assertEqual(updates.Updates(version="0.18", beta=beta).state()["latest"], latest)
+            self.assertEqual(opened.call_args.args[0].full_url, feed)
+        self.assertTrue(updates.FEED.endswith("/releases/latest"))
 
     def test_off_never_asks(self):
         self.assertFalse(self.make(on=False).state()["available"])
