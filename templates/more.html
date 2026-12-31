@@ -33,8 +33,8 @@
   {% call feature("More than one provider", "/providers", "Open IPTV Providers") %}
   <p><strong>For you if</strong> you pay for a second account or a second service. Channels from each can be in your list. Two accounts with the same service let more TVs play at once: a free account is picked for you.</p>
   {% endcall %}
-  {% call feature("Free channels from an antenna", iptv_me_page, "Open IPTV Me", true) %}
-  <p><strong>For you if</strong> you have a TV antenna and an HDHomeRun, a small box that puts the antenna on your home network. Local channels then play in the IPTV Me app without using your provider. Set it up in IPTV Me, not here: open its settings page, choose <strong>Sources</strong>, and type the box's address under <strong>Antenna</strong>.</p>
+  {% call feature("Free channels from an antenna", iptv_me_page and iptv_me_page ~ "/settings#sources", "Open IPTV Me", true) %}
+  <p><strong>For you if</strong> you have a TV antenna and an HDHomeRun, a small box that puts the antenna on your home network. Local channels then play in the IPTV Me app without using your provider. Set it up in IPTV Me, not here: open it, choose <strong>Preferences</strong> and then <strong>Sources</strong>, and type the box's address under <strong>Antenna</strong>.</p>
   {% endcall %}
 </div>
 

@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 import config
 import hdhomerun_routes
 import iptv_me
+import network_address
 import provider_setup
 from models import SessionLocal, get_app_config, set_app_config
 from simple_view import templates
@@ -74,7 +75,8 @@ def render(template: str, current: str, status_code: int = 200, **values) -> HTM
     place = keys.index(current) if current else len(keys)
     page = {
         "steps": steps, "current": current, "number": place + 1, "set_up": ready, "me": me,
-        "together": bool(config.IPTV_ME_URL), "iptv_me_page": iptv_me.page_address(), "channel_count": channels,
+        "together": bool(config.IPTV_ME_URL), "iptv_me_page": iptv_me.page_address(),
+        "phone": bool(config.IPTV_ME_URL) and network_address.is_known(), "channel_count": channels,
         "back": steps[place - 1].href if place else "",
         "next": after(current) if current else "/",
         "done": steps[place].done if current else True,

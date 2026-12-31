@@ -147,11 +147,19 @@ class StepsTest(PagesCase):
             self.assertIn('class="on-tv"', page, step[0])
             self.assertIn(f'>{step[1]}</', page, step[0])
 
+    def test_the_last_page_puts_it_on_a_phone(self):
+        page = self.page("/setup/finish")
+        self.assertIn('href="http://192.168.1.50:5110"', page)
+        self.assertIn("Add to Home Screen", page)
+        network_address.is_known.return_value = False       # a wrong address is worse than none
+        self.assertNotIn("Put it on your phone", self.page("/setup/finish"))
+
     def test_without_iptv_me_the_list_is_shorter(self):
         with mock.patch.object(config, "IPTV_ME_URL", ""):
             self.known = None
             page = self.page("/setup/finish")
         self.assertNotIn("Streaming", page)
+        self.assertNotIn("Put it on your phone", page)
         self.assertIn("All 4 steps", page)
 
 

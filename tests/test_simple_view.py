@@ -62,6 +62,7 @@ class More(PagesCase):
             together = self.page("/more")
         self.assertNotIn("/tools#vpnToolsTitle", together)
         self.assertIn("Open IPTV Me<", together)
+        self.assertIn(':5110/settings#sources"', together)
 
 
 class SimpleCase(PagesCase):

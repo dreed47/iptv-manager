@@ -9,6 +9,9 @@
     .recap strong { width: 6.5em; flex: none; }
     .recap .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .recap a { color: var(--primary); }
+    .phone-address { display: block; color: var(--primary); margin: 12px 0; font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+    .phones { margin: 0; padding-left: 20px; line-height: 1.5; }
+    .phones li + li { margin-top: 8px; }
 {% endblock %}
 {% block step %}
   {% set missing = steps|rejectattr("done")|list %}
@@ -32,6 +35,18 @@
     </ul>
     <p style="margin-top: 18px;">To come back here, choose {% if simple_view() %}<strong>Open Setup</strong> on the Home page{% else %}<strong>What else it can do</strong> in the menu, and then <strong>Open Setup</strong>{% endif %}.</p>
     <p><strong>Want more?</strong> It also works with an antenna, a second provider, Plex or Jellyfin, a VPN and more. You don't need any of it to watch TV. <a href="/more" style="color: var(--primary);">See what else it can do</a></p>
+    {% if phone %}
+    <div class="on-tv" style="margin-top: 18px;">
+      <h2>Put it on your phone</h2>
+      <p>One page for your phone or tablet: watch, see who is in a show, change your preferences, or open this server. On your home Wi-Fi, open this address there:</p>
+      <a class="phone-address" href="{{ iptv_me_page }}" target="_blank" rel="noopener">{{ iptv_me_page }}</a>
+      <p style="margin-bottom: 8px;">Then give it an icon next to your other apps:</p>
+      <ul class="phones">
+        <li><strong>iPhone or iPad:</strong> in Safari, tap <strong>Share</strong>, and then <strong>Add to Home Screen</strong>.</li>
+        <li><strong>Android:</strong> in Chrome, tap the <strong>⋮</strong> menu, and then <strong>Add to Home screen</strong>.</li>
+      </ul>
+    </div>
+    {% endif %}
     {{ controls.links(back, "", next, "Go to Home") }}
   </div>
 {% endblock %}

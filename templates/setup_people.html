@@ -15,7 +15,7 @@
     <div class="problem">IPTV Me doesn't answer right now. Reload this page in a minute, or choose Skip.</div>
     {% elif done %}
     <p>Already here: <strong>{% for person in me.people %}{{ person.name }}{% if person.kids %} (Kids){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</strong>.
-      To rename or remove somebody, or to add a picture, open <a href="{{ iptv_me_page }}" target="_blank" rel="noopener">IPTV Me's page</a>.</p>
+      To rename or remove somebody, or to add a picture, open <a href="{{ iptv_me_page }}/settings#profiles" target="_blank" rel="noopener">IPTV Me's page</a>.</p>
     <div id="people"></div>
     {% else %}
     <p class="lead">Type the first name of everybody who watches. A name is only for the TV and stays in your house.</p>
