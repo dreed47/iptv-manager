@@ -79,6 +79,8 @@ The first time takes a few minutes.
 
 **7. Connect your TV.** The last page shows the exact address to use, and the steps for IPTV Me, Plex, Jellyfin or Emby.
 
+A bar at the top shows which steps are done. Every step has **Back**, and **Skip** until it's done. You can choose any step in the bar to change it, now or later with **Home** > **Open Setup**.
+
 The app has no sign-in. Keep it on your home network, and don't open it to the internet.
 
 ### After the setup
@@ -87,7 +89,7 @@ You start in **Simple view**, a short menu with four pages:
 
 | Page | What it's for |
 | --- | --- |
-| **Home** | What is playing now, how many channels and titles you have, and how to connect a TV |
+| **Home** | What is playing now, how many channels and titles you have, your setup steps, and how to connect a TV |
 | **Channels** | Play your channels in the browser, and pick more of them |
 | **Movies and series** | Search what your provider has, and pick titles for your library |
 | **Provider** | See if your account works, and change the login |
@@ -111,7 +113,8 @@ You start in **Simple view**, a short menu with four pages:
 - **Web UI** — Add, edit, and manage your IPTV configuration from a browser. Stat cards on the dashboard link directly to their settings pages.
 - **Simple view** — A short menu (Home, Channels, Movies and series, Provider) in plain words, for one provider and the IPTV Me TV app. New installs start with it. Older installs keep the full view. Switch either way with **Show everything** and **Use Simple view** in the sidebar, or on the Home and Tools pages. The switch only changes what you see: nothing is deleted or turned off.
 - **Pick channels** — Tick News, Sports, Kids and so on, type your city for local stations, and the app finds the best copy of each channel in your provider's list. It only adds: channels and numbers you already have stay. For the United States. It is part of the first setup, and Simple view links to it from Home and Channels.
-- **Try a channel, then connect your TV** — The last two pages of the first setup. One plays a channel you added in the browser, so you know that your provider works before you touch the TV. The other shows the exact address to use and the steps for IPTV Me, Plex, Jellyfin or Emby. Simple view links to it from Home.
+- **Setup steps** — A bar at the top of the first setup shows what is done. Go back to any step, skip what you don't need, and open it all again later. Each step says what it changes on your TV. Doing a step again only adds or shows things: it never removes channels, people or teams, and it leaves the VPN, Plex, Jellyfin and extra provider accounts alone.
+- **Try a channel, then connect your TV** — Two steps of the first setup. One plays a channel you added in the browser, so you know that your provider works before you touch the TV. The other shows the exact address to use and the steps for IPTV Me, Plex, Jellyfin or Emby. Simple view links to it from Home.
 - **Dark Mode** — Toggle between light and dark themes from the sidebar; preference persists across sessions.
 - **M3U Playlist Fetching** — Download playlists from Xtream Codes or direct M3U URLs.
 - **Advanced Filtering** — Filter channels by language, keywords, channel numbers, and wildcards.
@@ -303,6 +306,7 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |
+| `setup_steps.py` | The steps of the first setup: their order, which ones are done, and where Back, Skip and Next go |
 | `provider_setup.py`, `setup_routes.py` | First-time setup: checks the provider login, saves the provider, and reports download progress (`/setup`) |
 | `channel_picker.py`, `templates/setup_channels.html` | Pick channels: finds well-known US channels and local stations by kind (`/setup/channels`) |
 | `streaming/browser_ts.py`, `templates/setup_try.html` | Try a channel: plays an added channel in the browser, with the sound converted for it (`/setup/try`) |

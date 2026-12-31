@@ -119,10 +119,10 @@ class AddPeopleTest(unittest.TestCase):
         return [(p["name"], bool(p["kids"])) for p in self.people]
 
     def test_the_first_adult_takes_over_the_profile_that_was_there(self):
-        self.assertTrue(iptv_me.needs_people())
+        self.assertTrue(iptv_me._only_me(self.people))
         self.assertEqual(self.add((" Ann ", False), ("Bo", True), ("Cy", False)), "")
         self.assertEqual(self.names(), [("Ann", False), ("Bo", True), ("Cy", False)])
-        self.assertFalse(iptv_me.needs_people())
+        self.assertFalse(iptv_me._only_me(self.people))
 
     def test_a_child_never_takes_over_the_adult_profile(self):
         self.assertEqual(self.add(("Bo", True)), "")
@@ -139,13 +139,13 @@ class AddPeopleTest(unittest.TestCase):
 
     def test_profiles_already_there_stay(self):
         self.people = [{"id": 1, "name": "Ann", "kids": 0}]
-        self.assertFalse(iptv_me.needs_people())
+        self.assertFalse(iptv_me._only_me(self.people))
         self.assertEqual(self.add(("Cy", False)), "")
         self.assertEqual(self.names(), [("Ann", False), ("Cy", False)])
 
     def test_no_answer(self):
         with mock.patch.object(requests, "get", side_effect=requests.ConnectionError("down")):
-            self.assertFalse(iptv_me.needs_people())
+            self.assertIsNone(iptv_me.overview())
             self.assertIn("doesn't answer", self.add(("Ann", False)))
 
 
@@ -193,6 +193,11 @@ class FirstFavoritesTest(unittest.TestCase):
         self.assertEqual(self.added, ["1"])
 
 
+def known(**changes):
+    """What a new IPTV Me knows."""
+    return {"people": [{"id": 1, "name": "Me", "kids": False}], "only_me": True, "key": False, "chosen": {}, "teams": 0} | changes
+
+
 class KeyPageTest(PagesCase):
     def setUp(self):
         super().setUp()
@@ -201,14 +206,20 @@ class KeyPageTest(PagesCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def visit(self, **answer):
-        with mock.patch.object(requests, "get", **answer):
-            return self.client.get("/setup/popular", follow_redirects=False)
+    def visit(self, me):
+        with mock.patch.object(iptv_me, "overview", return_value=me):
+            return self.client.get("/setup/popular").text
 
-    def test_asks_only_without_a_key(self):
-        self.assertIn("themoviedb.org", self.visit(return_value=mock.Mock(json=lambda: {"set": False})).text)
-        self.assertEqual(self.visit(return_value=mock.Mock(json=lambda: {"set": True})).headers["location"], "/setup/teams")
-        self.assertEqual(self.visit(side_effect=requests.ConnectionError("down")).headers["location"], "/setup/teams")
+    def test_asks_for_a_key_and_then_says_it_is_set(self):
+        page = self.visit(known())
+        self.assertIn("themoviedb.org", page)
+        self.assertIn(">Skip</a>", page)
+        page = self.visit(known(key=True))
+        self.assertIn("Your key is set", page)
+        self.assertNotIn(">Skip</a>", page)
+        page = self.visit(None)
+        self.assertIn("answer right now", page)
+        self.assertIn(">Skip</a>", page)
 
     def test_passes_on_what_iptv_me_says(self):
         for status, body, message in ((200, {"set": True}, ""), (422, {"detail": "TMDB doesn't know that key."}, "TMDB doesn't know that key.")):
@@ -223,7 +234,7 @@ class KeyPageTest(PagesCase):
 
     def test_separate_installs_have_no_such_page(self):
         with mock.patch.object(config, "IPTV_ME_URL", ""):
-            self.assertEqual(self.client.get("/setup/popular", follow_redirects=False).headers["location"], "/setup/teams")
+            self.assertEqual(self.client.get("/setup/popular", follow_redirects=False).headers["location"], "/setup/tv")
             self.assertEqual(self.client.post("/setup/popular", json={"key": "abc"}).status_code, 404)
 
     def test_the_last_page_fills_the_favorites(self):
@@ -246,18 +257,23 @@ class TeamsPageTest(PagesCase):
             self.addCleanup(patch.stop)
 
     def visit(self, teams, sports=SPORTS):
-        answers = {"http://iptv-me:5110/api/settings": {"teams": teams}, "http://iptv-me:5110/api/sports": sports}
-        with mock.patch.object(requests, "get", side_effect=lambda url, **_: mock.Mock(json=lambda: answers[url])):
-            return self.client.get("/setup/teams", follow_redirects=False)
+        answers = {"api/settings": {"teams": teams}, "api/sports": sports, "api/tmdb": {"set": False},
+                   "api/people": {"people": [{"id": 1, "name": "Me", "kids": 0}]}}
+        with mock.patch.object(requests, "get", side_effect=lambda url, **_: mock.Mock(json=lambda: answers[url[20:]])):
+            return self.client.get("/setup/teams").text
 
-    def test_asks_only_while_there_are_no_teams(self):
-        page = self.visit({"nfl": []}).text
+    def test_lists_the_teams_and_marks_the_chosen_ones(self):
+        page = self.visit({"nfl": []})
         self.assertLess(page.index("Chicago Bears"), page.index("Detroit Lions"))
-        self.assertIn('data-sport="nfl" value="CHI"', page)
-        self.assertEqual(self.visit({"nfl": ["CHI"]}).headers["location"], "/setup/tv")
-        self.assertEqual(self.visit({}, sports=[]).headers["location"], "/setup/tv")
+        self.assertIn('data-sport="nfl" value="CHI">', page)
+        self.assertIn(">Skip</a>", page)
+        page = self.visit({"nfl": ["CHI"]})
+        self.assertIn('data-sport="nfl" value="CHI" checked disabled>', page)
+        self.assertIn('data-sport="nfl" value="DET">', page)
+        self.assertNotIn(">Skip</a>", page)
+        self.assertIn("answer right now", self.visit({}, sports=[]))
         with mock.patch.object(requests, "get", side_effect=requests.ConnectionError("down")):
-            self.assertEqual(self.client.get("/setup/teams", follow_redirects=False).headers["location"], "/setup/tv")
+            self.assertIn("answer right now", self.client.get("/setup/teams").text)
 
     def test_saves_each_team(self):
         teams = [{"sport": "nfl", "team": "CHI"}, {"sport": "ncaaf", "team": "TA&M"}]
@@ -285,11 +301,16 @@ class PeoplePageTest(PagesCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_asks_only_while_nobody_answered(self):
-        with mock.patch.object(iptv_me, "needs_people", return_value=True):
-            self.assertIn("Who watches TV?", self.client.get("/setup/people").text)
-        with mock.patch.object(iptv_me, "needs_people", return_value=False):
-            self.assertEqual(self.client.get("/setup/people", follow_redirects=False).headers["location"], "/setup/popular")
+    def test_asks_for_names_and_then_lists_them(self):
+        with mock.patch.object(iptv_me, "overview", return_value=known()):
+            self.assertIn('placeholder="Your first name"', self.client.get("/setup/people").text)
+        people = [{"id": 1, "name": "Ann <3", "kids": False}, {"id": 2, "name": "Bo", "kids": True}]
+        with mock.patch.object(iptv_me, "overview", return_value=known(people=people, only_me=False)):
+            page = self.client.get("/setup/people").text
+        self.assertIn("<strong>Ann &lt;3, Bo (Kids)</strong>", page)
+        self.assertNotIn('placeholder="Your first name"', page)
+        with mock.patch.object(iptv_me, "overview", return_value=None):
+            self.assertIn("answer right now", self.client.get("/setup/people").text)
 
     def test_sends_the_people(self):
         with mock.patch.object(iptv_me, "add_people", return_value="") as add:
@@ -299,7 +320,7 @@ class PeoplePageTest(PagesCase):
 
     def test_separate_installs_have_no_people_page(self):
         with mock.patch.object(config, "IPTV_ME_URL", ""):
-            self.assertEqual(self.client.get("/setup/people", follow_redirects=False).headers["location"], "/setup/popular")
+            self.assertEqual(self.client.get("/setup/people", follow_redirects=False).headers["location"], "/setup/tv")
             self.assertEqual(self.client.post("/setup/people", json=[{"name": "Ann"}]).status_code, 404)
 
     def test_the_tv_page_shows_only_the_tv_steps(self):

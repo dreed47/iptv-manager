@@ -152,6 +152,9 @@ class FirstSetup(SetupCase):
         self.assertEqual(set(self.client.post("/setup/test", data=FORM).json()), {"ok", "message", "streams"})
         with self.fetch():
             self.assertEqual(self.save(), {"ok": True, "next": "/setup/progress"})
+            with mock.patch.object(provider_setup, "state", return_value=(provider_setup.GETTING, self.item())), \
+                    mock.patch.object(provider_setup, "resume"):
+                page = self.page("/setup/progress")
             status = self.finish()
         self.assertEqual((status["state"], status["counts"]), ("done", {"live": 7}))
         item = self.item()
@@ -160,14 +163,27 @@ class FirstSetup(SetupCase):
         with models.SessionLocal() as db:
             self.assertEqual(models.get_app_config(db, "hdhr_provider_id"), str(item.id))
         self.assertEqual(self.goes("/"), 200)
-        self.assertEqual(self.goes("/setup"), "/")
-        page = self.page("/setup/progress")
-        self.assertIn("Continue", page)
+        self.assertEqual(self.goes("/setup/progress"), "/setup")
         # The page's script writes a count in every row, and stops at a row without a place for it.
         for step in provider_setup.STEPS:
             self.assertRegex(page, rf'<li data-step="{step}">[^<]+<b></b></li>')
         self.assertFalse(self.save()["ok"])
         self.item()
+
+    def test_change_the_login_later(self):
+        with self.fetch():
+            self.save()
+            self.finish()
+        page = self.page("/setup")
+        self.assertIn("Change the login", page)
+        self.assertIn('href="/setup/channels"', page)
+        self.assertNotIn(SECRET, page)
+        change = {**FORM, "password": "n3w"}
+        with mock.patch.object(provider_setup, "_ask", return_value=answer()):
+            reply = self.client.post("/setup/login", data=change, follow_redirects=False)
+        self.assertTrue(reply.json()["next"].startswith("/setup?"), reply.text)
+        self.assertEqual(self.item().user_pass, "n3w")
+        self.assertNotIn("n3w", self.page("/setup"))
 
     def test_a_bad_login_saves_nothing(self):
         with mock.patch.object(provider_setup, "_ask", return_value=answer(auth=0)):
@@ -256,7 +272,9 @@ class FirstSetup(SetupCase):
 class OlderInstall(PagesCase):
     def test_nothing_changes(self):
         self.assertEqual(self.client.get("/", follow_redirects=False).status_code, 200)
-        self.assertEqual(self.client.get("/setup", follow_redirects=False).headers["location"], "/")
+        page = self.client.get("/setup").text
+        self.assertIn("2 provider accounts", page)
+        self.assertNotIn("Change the login", page)
         with mock.patch.object(provider_setup, "_ask", return_value=answer()), \
                 mock.patch.object(provider_setup, "_start") as start:
             self.assertFalse(self.client.post("/setup/provider", data=FORM).json()["ok"])

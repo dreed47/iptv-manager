@@ -1,17 +1,8 @@
-{% extends "base_slim.html" %}
-{% block title %}Pick channels{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}Pick channels{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 640px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
+{% block title %}Pick your channels{% endblock %}
+{% block step_styles %}
     .setup h2 { font-size: 1.05rem; margin: 20px 0 4px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
-    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
     .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
     .kinds label, .channel { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
     .kinds label { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 14px; }
@@ -30,14 +21,14 @@
     .channel .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .channel .number { color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .none { color: var(--text-muted); }
-    .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 16px 0 0; line-height: 1.5; }
     .save { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0; margin-top: 12px; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <form class="card" id="ask">
     <h1>What do you watch?</h1>
-    <p class="lead">Tick what you like, and the app finds those channels. This list is for the United States. You can skip it and add any channel later from the IPTV Me app on your TV.</p>
+    <p class="on-tv"><strong>On your TV:</strong> these channels appear under Live TV and in the TV guide. The first 12 become favorites on Home. Search on the TV still finds every other channel your provider has. Movies and series need no picking: they're all there.</p>
+    {% if done %}<p>✓ <strong>You have {{ channel_count }} channel{{ "" if channel_count == 1 else "s" }}.</strong> To add more, tick what you like. Nothing you have goes away.</p>
+    {% else %}<p class="lead">Tick what you like, and the app finds those channels. This list is for the United States.</p>{% endif %}
     <fieldset class="kinds" aria-label="Kinds of channels">
       {% for key, label in kinds %}<label><input type="checkbox" name="kinds" value="{{ key }}"> {{ label }}</label>
       {% endfor %}
@@ -49,8 +40,11 @@
     </div>
     <div class="answer" id="ask-problem" role="alert" hidden></div>
     <div class="buttons">
-      <button class="btn btn-primary" id="find">Find channels</button>
-      <a class="btn btn-outline" href="/setup/people">Skip</a>
+      <a class="btn btn-outline" href="{{ back }}">Back</a>
+      <span class="gap"></span>
+      {% if not done %}<a class="btn btn-outline" id="skip" href="{{ after_try }}">Skip</a>{% endif %}
+      <button class="btn {{ 'btn-outline' if done else 'btn-success' }}" id="find">Find channels</button>
+      {% if done %}<a class="btn btn-success" id="next" href="{{ next }}">Next</a>{% endif %}
     </div>
   </form>
 
@@ -60,8 +54,9 @@
     <div id="groups"></div>
     <div class="answer" id="pick-problem" role="alert" hidden></div>
     <div class="buttons save">
-      <button class="btn btn-success" id="add"></button>
       <button class="btn btn-outline" type="button" id="back">Back</button>
+      <span class="gap"></span>
+      <button class="btn btn-success" id="add"></button>
     </div>
   </form>
 
@@ -69,11 +64,11 @@
     <h1 tabindex="-1" id="added-title">Done</h1>
     <p class="lead" id="added-message"></p>
     <div class="buttons">
-      <a class="btn btn-success" href="/setup/try">Continue</a>
       <button class="btn btn-outline" type="button" id="more">Pick more</button>
+      <span class="gap"></span>
+      <a class="btn btn-success" href="{{ next }}">Next</a>
     </div>
   </div>
-</div>
 {% endblock %}
 {% block extra_scripts %}
 <script>

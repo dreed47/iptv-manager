@@ -1,0 +1,65 @@
+{% extends "base_slim.html" %}
+{% import "_setup_buttons.html" as controls %}
+{% block title %}Setup{% endblock %}
+{% block back_link %}{% if set_up %}<a href="/" class="slim-back">✕ Close</a>{% endif %}{% endblock %}
+{% block page_title %}Setup{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup, .step-bar { max-width: 640px; margin: 0 auto; }
+    .step-bar { margin-bottom: 14px; }
+    .step-list { display: flex; list-style: none; margin: 0; padding: 0; }
+    .step-list li { flex: 1; min-width: 0; }
+    .step-list a, .step-list span.step { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 8px 2px; border-bottom: 3px solid var(--border); color: var(--text-muted); text-decoration: none; font-size: .9rem; }
+    .step-list a:hover { color: var(--text); }
+    .step-list .mark { font-weight: 700; }
+    .step-list li .is-done { border-color: var(--success); }
+    .step-list .is-done .mark { color: var(--success); }
+    .step-list li .is-current { border-color: var(--primary); color: var(--text); font-weight: 700; }
+    .step-phone { display: none; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup p + p:not(.lead):not(.on-tv), .setup p + .btn, .setup p + form { margin-top: 12px; }
+    .setup p a { color: var(--primary); }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .on-tv { background: var(--bg); border-radius: 6px; padding: 12px 14px; margin-bottom: 18px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    .buttons .gap { flex: 1; }
+    .problem, .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin-top: 16px; line-height: 1.5; }
+    .answer.good { border-color: var(--success); }
+    @media (max-width: 600px) {
+      .step-wide { display: none; }
+      .step-phone { display: block; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+      .step-phone summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; cursor: pointer; font-weight: 600; }
+      .step-phone summary::after { content: '▾'; color: var(--text-muted); }
+      .step-phone[open] summary::after { content: '▴'; }
+      .step-phone .step-list { flex-direction: column; }
+      .step-phone .step-list a, .step-phone .step-list span.step { flex-direction: row; gap: 10px; padding: 0 14px; border: 0; border-top: 1px solid var(--border); font-size: 1rem; }
+      .step-phone .mark { width: 1.4em; }
+      .setup .card { padding: 18px; }
+    }
+    {% block step_styles %}{% endblock %}
+{% endblock %}
+{% macro step_list() %}
+  <ol class="step-list">
+    {% for step in steps %}
+    {% set words = ("is-done " if step.done else "") ~ ("is-current" if step.key == current else "") %}
+    {% set mark = "✓" if step.done else loop.index %}
+    <li>{% if set_up and step.key != current %}<a class="{{ words }}" href="{{ step.href }}"><span class="mark">{{ mark }}</span>{{ step.name }}</a>
+      {%- else %}<span class="step {{ words }}"{% if step.key == current %} aria-current="step"{% endif %}><span class="mark">{{ mark }}</span>{{ step.name }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+{% endmacro %}
+{% block content %}
+<nav class="step-bar" aria-label="Setup steps">
+  <div class="step-wide">{{ step_list() }}</div>
+  <details class="step-phone">
+    <summary>{% if current %}Step {{ number }} of {{ steps|length }}: {{ steps[number - 1].title }}{% else %}All {{ steps|length }} steps{% endif %}</summary>
+    {{ step_list() }}
+  </details>
+</nav>
+<div class="setup">
+{% block step %}{% endblock %}
+</div>
+{% endblock %}

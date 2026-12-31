@@ -29,8 +29,8 @@ def page_address() -> str:
     return f"http://{config.HDHR_ADVERTISE_HOST}:{config.IPTV_ME_PORT}"
 
 
-def _people() -> list[dict]:
-    reply = requests.get(f"{config.IPTV_ME_URL}/api/people", timeout=10)
+def _people(timeout: int = 10) -> list[dict]:
+    reply = requests.get(f"{config.IPTV_ME_URL}/api/people", timeout=timeout)
     reply.raise_for_status()
     return [{"id": p["id"], "name": p["name"], "kids": bool(p["kids"])} for p in reply.json()["people"]]
 
@@ -40,15 +40,23 @@ def _only_me(people: list[dict]) -> bool:
     return len(people) == 1 and people[0]["name"] == NEW_PROFILE
 
 
-def needs_people() -> bool:
-    """True when IPTV Me is here and nobody has said yet who watches."""
+def overview() -> dict | None:
+    """What IPTV Me already knows, for the setup pages. None when it isn't here or doesn't answer."""
     if not config.IPTV_ME_URL:
-        return False
+        return None
     try:
-        return _only_me(_people())
-    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-        logger.warning("IPTV Me did not say who watches: %s", exc)
-        return False
+        people = _people(timeout=4)
+        answers = {}
+        for name in ("tmdb", "settings"):
+            reply = requests.get(f"{config.IPTV_ME_URL}/api/{name}", timeout=4)
+            reply.raise_for_status()
+            answers[name] = reply.json()
+        teams = {sport: list(codes) for sport, codes in answers["settings"]["teams"].items()}
+        return {"people": people, "only_me": _only_me(people), "key": bool(answers["tmdb"]["set"]),
+                "chosen": teams, "teams": sum(len(codes) for codes in teams.values())}
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("IPTV Me did not say what is set up: %s", exc)
+        return None
 
 
 def add_people(wanted: list[dict]) -> str:
@@ -107,19 +115,6 @@ def first_favorites(numbers: list[str]) -> None:
         set_app_config(db, FILLED, "1")
 
 
-def needs_key() -> bool:
-    """True when IPTV Me is here and has no TMDB key, so it can't show what's popular on the streaming services."""
-    if not config.IPTV_ME_URL:
-        return False
-    try:
-        reply = requests.get(f"{config.IPTV_ME_URL}/api/tmdb", timeout=10)
-        reply.raise_for_status()
-        return not reply.json()["set"]
-    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-        logger.warning("IPTV Me did not say whether it has a TMDB key: %s", exc)
-        return False
-
-
 def save_key(key: str) -> str:
     """Give IPTV Me the TMDB key, which tests it first. Returns what went wrong, in words for the page. Never log the key."""
     try:
@@ -135,14 +130,10 @@ def save_key(key: str) -> str:
 
 
 def sports() -> list[dict]:
-    """The teams to choose from, by sport. Empty when IPTV Me isn't here, or when the house already has teams."""
+    """The teams to choose from, by sport. Empty when IPTV Me isn't here or doesn't answer."""
     if not config.IPTV_ME_URL:
         return []
     try:
-        reply = requests.get(f"{config.IPTV_ME_URL}/api/settings", timeout=10)
-        reply.raise_for_status()
-        if any(reply.json()["teams"].values()):
-            return []
         reply = requests.get(f"{config.IPTV_ME_URL}/api/sports", timeout=10)
         reply.raise_for_status()
         return [{"key": key, "name": sport["name"], "teams": sorted(sport["teams"].items(), key=lambda team: team[1])}

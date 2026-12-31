@@ -1,19 +1,8 @@
-{% extends "base_slim.html" %}
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
 {% block title %}Try a channel{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}Try a channel{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 640px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
-    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+{% block step_styles %}
     video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); display: block; }
-    .answer { border-left: 4px solid var(--border); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 12px 0 0; line-height: 1.5; }
-    .answer.good { border-color: var(--success); }
     .answer.bad { border-color: var(--danger); }
     .channels { list-style: none; margin: 16px 0 0; padding: 0; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
     .channels li + li { border-top: 1px solid var(--border); }
@@ -23,23 +12,26 @@
     .channels .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .channels .number { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <div class="card">
     <h1>Try a channel</h1>
-    <p class="lead">Pick a channel to play it here. If it plays, your provider works. This uses one of your provider's streams until you leave this page.</p>
+    <p class="on-tv"><strong>Why now:</strong> if a channel plays here, your provider works. If the TV then has trouble, you know that the provider isn't the cause.</p>
+    {% if channels %}<p class="lead">Pick a channel to play it here. This uses one of your provider's streams until you leave this page.</p>
+    {% else %}<p>There's nothing to try yet. <a href="/setup/channels">Pick some channels first</a>, or choose Next.</p>{% endif %}
     <video id="video" controls playsinline disableremoteplayback hidden></video>
     <div class="answer" id="answer" role="status" hidden></div>
-    <ul class="channels">
+    {% if channels %}<ul class="channels">
       {% for channel in channels %}<li><button type="button" data-number="{{ channel.number }}" aria-pressed="false"><span class="name">{{ channel.name }}</span><span class="number">{{ channel.number }}</span></button></li>
       {% endfor %}
-    </ul>
+    </ul>{% endif %}
+    <button class="btn btn-outline" type="button" id="stop" style="margin-top: 14px;" hidden>Stop</button>
     <div class="buttons">
-      <a class="btn btn-outline" id="next" href="/setup/people">Skip</a>
-      <button class="btn btn-outline" type="button" id="stop" hidden>Stop</button>
+      <a class="btn btn-outline" href="{{ back }}">Back</a>
+      <span class="gap"></span>
+      {% if channels and not done %}<a class="btn btn-outline" id="next" href="{{ next }}">Skip</a>
+      {% else %}<a class="btn btn-success" id="next" href="{{ next }}">Next</a>{% endif %}
     </div>
   </div>
-</div>
 {% endblock %}
 {% block extra_scripts %}
 <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.2/dist/mpegts.min.js" integrity="sha384-5dPBQ3PLXPelLRMInb+61xzr8qJPwwZaSe8wEUC/p2ffPpuXjjjUPS9OHUHdZkV8" crossorigin="anonymous"></script>
@@ -105,8 +97,9 @@
     if (from === null) from = video.currentTime;
     if (video.currentTime - from < 1 || get('answer').classList.contains('good')) return;
     clearTimeout(timer);
-    say('It works. Continue to connect your TV.', 'good');
-    get('next').textContent = 'Continue';
+    say('It works. Choose Next.', 'good');
+    fetch('/setup/tried', { method: 'POST' }).catch(() => {});
+    get('next').textContent = 'Next';
     get('next').className = 'btn btn-success';
   });
   for (const button of buttons) button.onclick = () => play(button);

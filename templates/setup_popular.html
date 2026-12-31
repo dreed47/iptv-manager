@@ -1,45 +1,45 @@
-{% extends "base_slim.html" %}
-{% block title %}Show what's popular{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}Show what's popular{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 640px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
-    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
+{% block title %}Popular on streaming services{% endblock %}
+{% block step_styles %}
     .setup ol { padding-left: 24px; margin: 0; }
+    .setup summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--primary); }
     .setup li { line-height: 1.5; margin-bottom: 12px; }
     .setup a:not(.btn) { color: var(--primary); }
     .setup input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
     .setup small { display: block; color: var(--text-muted); margin-top: 20px; line-height: 1.5; }
-    .problem { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin-top: 16px; line-height: 1.5; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <form class="card" id="form">
     <h1>Show what's popular on Netflix and others?</h1>
-    <p class="lead">Home on your TV can have rows such as "Popular on Netflix", with the titles your provider has. For that, you need a free key from TMDB, a movie database. It takes about five minutes. You can also do this later.</p>
+    <p class="on-tv"><strong>On your TV:</strong> Home gets rows such as "Popular on Netflix". They show what's popular on each service and play the copy that your provider has. You don't need an account with those services. Without a key, everything else still works.</p>
+    {% if together and not me %}
+    <div class="problem">IPTV Me doesn't answer right now. Reload this page in a minute, or choose Skip.</div>
+    {{ controls.links(back, next) }}
+    {% else %}
+    {% if done %}
+    <p>✓ <strong>Your key is set.</strong> There's nothing more to do here.</p>
+    <details>
+    <summary>Use another key</summary>
+    {% else %}
+    <p class="lead">The list of popular titles comes from TMDB, a movie database. It needs a free key. This takes about five minutes.</p>
+    {% endif %}
     <ol>
       <li><a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">Make a free TMDB account</a>. It opens in a new tab. TMDB sends you an email to confirm.</li>
       <li><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Open TMDB's API page</a> and ask for a key. Say that it's for personal use. If it asks for a web address, enter <code>http://localhost</code>.</li>
       <li>The page then shows two keys. Copy the shorter one, named <strong>API Key</strong>, and paste it here.</li>
     </ol>
     <input type="text" id="key" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="TMDB API key" placeholder="API Key">
+    {% if done %}</details>{% endif %}
     <div class="problem" id="problem" role="alert" hidden></div>
-    <div class="buttons">
-      <button class="btn btn-success" id="save">Continue</button>
-      <a class="btn btn-outline" href="/setup/teams">Skip</a>
-    </div>
+    {{ controls.buttons(back, "" if done else next) }}
+    {% endif %}
     <small>IPTV Me uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes from JustWatch.</small>
   </form>
-</div>
 {% endblock %}
 {% block extra_scripts %}
-<script>
+{% if me %}<script>
+  const NEXT = {{ next|tojson }}, DONE = {{ done|tojson }};
   const get = id => document.getElementById(id);
 
   function say(text) {
@@ -50,6 +50,7 @@
   get('form').onsubmit = async event => {
     event.preventDefault();
     const key = get('key').value.trim();
+    if (!key && DONE) return location.href = NEXT;
     if (!key) return say('Paste the key, or choose Skip.');
     say('');
     get('save').disabled = true;
@@ -57,13 +58,13 @@
     try {
       const reply = await fetch('/setup/popular', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})});
       const answer = await reply.json();
-      if (answer.ok) return location.href = '/setup/teams';
+      if (answer.ok) return location.href = NEXT;
       say(answer.message || "That didn't work. Try again.");
     } catch (error) {
       say("This app doesn't answer. Try again in a minute.");
     }
     get('save').disabled = false;
-    get('save').textContent = 'Continue';
+    get('save').textContent = 'Next';
   };
-</script>
+</script>{% endif %}
 {% endblock %}

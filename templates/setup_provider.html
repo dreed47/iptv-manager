@@ -1,28 +1,20 @@
-{% extends "base_slim.html" %}
-{% block title %}Set up your provider{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}IPTV Manager setup{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 560px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 20px; }
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
+{% block title %}Your provider{% endblock %}
+{% block step_styles %}
     .setup .other { text-align: center; margin-top: 16px; font-size: 0.9rem; color: var(--text-muted); }
     .setup .other button { background: none; border: 0; padding: 8px 0; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <div class="card">
     <h1>Your provider</h1>
+    <p class="on-tv"><strong>On your TV:</strong> all channels, movies and series come through this one login. It stays on the computer that runs this app. The TV never gets it.</p>
     <p class="lead">Your IPTV provider sent you these three things, often in an email.</p>
-    {% with test_url="/setup/test", save_url="/setup/provider", save_label="Continue" %}{% include "_provider_form.html" %}{% endwith %}
+    {% with test_url="/setup/test", save_url="/setup/provider", save_label="Next" %}{% include "_provider_form.html" %}{% endwith %}
   </div>
   <form class="other" method="post" action="/view">
     <input type="hidden" name="simple" value="0">
     <input type="hidden" name="next" value="{{ '/providers' if known else '/providers/new' }}">
     Know your way around? <button type="submit">Use the full setup</button>
   </form>
-</div>
 {% endblock %}

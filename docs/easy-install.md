@@ -39,7 +39,7 @@ Already have IPTV Manager on this computer? Don't use this command, because it m
 
 ## Part 2: In the browser
 
-Each page leads to the next one.
+A bar at the top shows all steps, and a ✓ on the ones you finished. On a phone, tap **Step 1 of 7** to open it. **Next** saves the page and goes on, **Skip** leaves it for later, and **Back** goes one step back. You can choose any step in the bar to change it.
 
 1. **Your provider.** Type the server address, username and password.
 2. **Getting your channels.** This usually takes 1 to 5 minutes. You can close the page. The work goes on.
@@ -48,7 +48,8 @@ Each page leads to the next one.
 5. **Who watches TV?** Add a name for each person. Tick **Kids** for children.
 6. **Show what's popular on Netflix and others?** This adds rows of popular titles to the TV. The page helps you get the free key they need. You can skip it and do it later.
 7. **Which teams do you follow?** Their games come first on the TV's **Games** page. You can skip this too, and choose teams later on the TV.
-8. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
+8. **Put IPTV Me on your TV.** Leave this page open. It shows the address you need for part 3.
+9. **You're finished.** This page lists every step and what you chose. To see it again, open IPTV Manager and choose **Home** > **Open Setup**. Nothing you have goes away when you do a step again.
 
 ## Part 3: On the TV
 
@@ -64,7 +65,7 @@ You use a free app called Downloader to get IPTV Me. Use the TV's remote for all
 
 5. Choose **Install**, and then **Open**. If the question is gone, type the address in Downloader again.
 
-6. IPTV Me asks once where its server is. Type the second address from the page in your browser.
+6. IPTV Me looks for your computer by itself. Press OK on the one it finds. If it finds nothing, choose **Type the address**, and type the second address from the page in your browser.
 
 7. Choose a channel. You're done.
 
@@ -95,7 +96,7 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 
 ## For later
 
-- **Rows of what's popular on Netflix and others:** if you skipped that page, open IPTV Me's settings page on your phone, choose **Playback**, and follow the steps under **Streaming rows**.
+- **Rows of what's popular on Netflix and others:** if you skipped that page, choose **Home** > **Open Setup** > **Streaming**.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
 - **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.

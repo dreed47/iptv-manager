@@ -1,16 +1,7 @@
-{% extends "base_slim.html" %}
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
 {% block title %}Connect your TV{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}Connect your TV{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 640px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
-    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+{% block step_styles %}
     .setup ol { margin: 0; padding-left: 1.4em; }
     .setup ol > li { padding: 0 0 18px 4px; line-height: 1.5; }
     .setup h2 { font-size: 1.05rem; margin: 0 0 4px; }
@@ -21,8 +12,7 @@
     .setup .picture { display: block; width: 100%; max-width: 420px; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; }
 {% endblock %}
 {% macro copy(text, label) %}<div class="copy"><code>{{ text }}</code><button class="btn btn-outline" type="button" data-copy="{{ text }}" aria-label="Copy {{ label }}">Copy</button></div>{% endmacro %}
-{% block content %}
-<div class="setup">
+{% block step %}
   {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
   {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
   {% include "_address_question.html" %}
@@ -30,6 +20,7 @@
   <div class="card">
     <h1>Put IPTV Me on your TV</h1>
     <p class="lead">You watch in IPTV Me, an app for Google TV and Android TV. Do these steps on the TV, with its remote.</p>
+    <p class="on-tv"><strong>On your TV:</strong> everything from the earlier steps is already there. The app gets it from this computer, so you never type your provider's login on the TV.</p>
     <ol>
       <li><h2>Get the Downloader app</h2>
         Open the Google Play Store on the TV. Search for <strong>Downloader</strong>. Install it, and then open it. If it asks to use your files, choose <strong>Allow</strong>.</li>
@@ -49,10 +40,11 @@
         The TV asks about unknown apps. Open the settings it offers, turn on <strong>Downloader</strong>, and then press Back.</li>
       <li><h2>Install IPTV Me</h2>
         Choose <strong>Install</strong>, and then <strong>Open</strong>. If the question is gone, type the address in Downloader again.</li>
-      <li><h2>Type this address in IPTV Me</h2>
-        It asks once where its server is.
+      <li><h2>Choose this computer in IPTV Me</h2>
+        IPTV Me looks for this computer by itself. Press OK on the one it finds. If it finds nothing, choose <strong>Type the address</strong> and enter this:
         <code class="type">{{ tv_address }}</code></li>
     </ol>
+    <p>Do steps 2 to 5 again on every other TV. They all share the same people, favorites and watchlists.</p>
     <p><strong>Leave this computer on.</strong> When it sleeps or is off, the TV has nothing to play.</p>
   </div>
 
@@ -64,6 +56,7 @@
   <div class="card">
     <h1>Connect your TV</h1>
     <p class="lead">You watch in IPTV Me, an app for Android TV and Google TV. It has a small server of its own, for favorites and profiles.</p>
+    <p class="on-tv"><strong>On your TV:</strong> IPTV Me shows the channels, movies and series that this app has. It gets everything from this computer, so you never type your provider's login on the TV.</p>
     <p><strong>This app's address</strong>, which IPTV Me asks for:</p>
     {{ copy(address, "this app's address") }}
   </div>
@@ -84,7 +77,7 @@
       <li><h2>Put IPTV Me on the TV</h2>
         It needs Android 9 or later. <a href="https://github.com/dreed47/iptv-me/blob/master/agent.md#step-6-install-it-on-the-tv" target="_blank" rel="noopener">See how to install it</a>.</li>
       <li><h2>Open IPTV Me on the TV</h2>
-        It asks for the address of its server. Type this:
+        It looks for its server by itself. Press OK on the one it finds. If it finds nothing, choose <strong>Type the address</strong> and enter this:
         {{ copy(host, "the address for the TV") }}</li>
     </ol>
   </div>
@@ -97,8 +90,10 @@
     {{ copy(address ~ "/epg.xml", "the TV guide address") }}
   </details>
   {% endif %}
-  <div class="buttons"><a class="btn btn-success" href="/">Go to Home</a></div>
-</div>
+  <form class="card" method="post" action="/setup/tv">
+    <p>{% if done %}Your TV is connected.{% else %}Done on the TV? Choose <strong>Next</strong>. Not now? Choose <strong>Skip</strong>, and come back later with <strong>Setup</strong> on the Home page.{% endif %}</p>
+    {{ controls.buttons(back, "" if done else next) }}
+  </form>
 {% endblock %}
 {% block extra_scripts %}
 <script>

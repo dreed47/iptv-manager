@@ -1,0 +1,17 @@
+{# The same three buttons, in the same place, on every setup page: Back, Skip, Next. #}
+{% macro buttons(back="", skip="", label="Next", id="save") %}
+    <div class="buttons">
+      {% if back %}<a class="btn btn-outline" href="{{ back }}">Back</a>{% endif %}
+      <span class="gap"></span>
+      {% if skip %}<a class="btn btn-outline" href="{{ skip }}" id="skip">Skip</a>{% endif %}
+      <button class="btn btn-success" id="{{ id }}">{{ label }}</button>
+    </div>
+{% endmacro %}
+{% macro links(back="", skip="", next="", label="Next") %}
+    <div class="buttons">
+      {% if back %}<a class="btn btn-outline" href="{{ back }}">Back</a>{% endif %}
+      <span class="gap"></span>
+      {% if skip %}<a class="btn btn-outline" href="{{ skip }}" id="skip">Skip</a>{% endif %}
+      {% if next %}<a class="btn btn-success" href="{{ next }}" id="next">{{ label }}</a>{% endif %}
+    </div>
+{% endmacro %}

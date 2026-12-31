@@ -16,9 +16,10 @@ import m3u_browser_index
 import network_address
 import provider_page
 import provider_setup
+import setup_steps
 import tvapp_routes
-from models import SessionLocal, get_db
-from simple_view import templates
+from models import Item, SessionLocal, get_db
+from services import get_item_context
 from streaming.browser_ts import BrowserResponse
 
 logger = logging.getLogger(__name__)
@@ -36,14 +37,27 @@ def next_page() -> str | None:
 
 
 @router.get("/setup", response_class=HTMLResponse)
-def setup_page():
+def setup_page(success: str = ""):
+    """The first step. Later it shows the provider that is already here, and changes only its login."""
     with SessionLocal() as db:
         state, item = provider_setup.state(db)
+        if state == provider_setup.DONE:
+            return _provider_done(db, success)
         if state not in ("", provider_setup.FAILED):
-            return RedirectResponse("/" if state == provider_setup.DONE else PROGRESS, status_code=303)
+            return RedirectResponse(PROGRESS, status_code=303)
         # The password is never sent back to the page.
         known = {"server": item.server_url, "username": item.username, "streams": item.max_sessions} if item else {}
-    return HTMLResponse(templates.get_template("setup_provider.html").render({"known": known}))
+    return setup_steps.render("setup_provider.html", "provider", known=known)
+
+
+def _provider_done(db: Session, success: str):
+    item = provider_page.current(db)
+    values = {"accounts": db.query(Item).count(), "success": success, "provider": None}
+    if item:
+        # The password is never sent back to the page.
+        values |= {"provider": get_item_context(db, "", config.M3U_DIR, item=item),
+                   "known": {"server": item.server_url, "username": item.username, "streams": item.max_sessions}}
+    return setup_steps.render("setup_provider_done.html", "provider", **values)
 
 
 @router.post("/setup/test")
@@ -63,12 +77,23 @@ def setup_provider(server: str = Form(""), username: str = Form(""), password: s
     return {"ok": True, "next": PROGRESS}
 
 
+@router.post("/setup/login")
+def setup_login(server: str = Form(""), username: str = Form(""), password: str = Form(""), streams: str = Form("1")):
+    """A new login from the first step. It stays in the setup, unless the Provider page has more to say."""
+    answer = provider_page.provider_save(server, username, password, streams)
+    if answer.get("next") == "/provider?success=Saved.":
+        answer["next"] = "/setup?success=Saved."
+    return answer
+
+
 @router.get(PROGRESS, response_class=HTMLResponse)
 def progress_page():
     if next_page() == "/setup":
         return RedirectResponse("/setup", status_code=303)
     provider_setup.resume()
-    return HTMLResponse(templates.get_template("setup_progress.html").render({}))
+    if not next_page():
+        return RedirectResponse("/setup", status_code=303)
+    return setup_steps.render("setup_progress.html", "provider")
 
 
 @router.get("/setup/status")
@@ -87,8 +112,9 @@ def setup_retry():
 def channels_page():
     if page := next_page():
         return RedirectResponse(page, status_code=303)
-    return HTMLResponse(templates.get_template("setup_channels.html").render(
-        {"kinds": [(key, label) for key, label, _, _ in channel_picker.KINDS]}))
+    return setup_steps.render("setup_channels.html", "channels",
+                              kinds=[(key, label) for key, label, _, _ in channel_picker.KINDS],
+                              after_try=setup_steps.after("try"))     # without channels there is nothing to try
 
 
 def _provider():
@@ -148,9 +174,14 @@ def try_page(db: Session = Depends(get_db)):
     if page := next_page():
         return RedirectResponse(page, status_code=303)
     channels = [{"number": c["GuideNumber"], "name": c["GuideName"]} for c in hdhomerun_routes.load_channel_lineup(db)]
-    if not channels:
-        return RedirectResponse("/setup/people", status_code=303)
-    return HTMLResponse(templates.get_template("setup_try.html").render({"channels": channels}))
+    return setup_steps.render("setup_try.html", "try", channels=channels)
+
+
+@router.post("/setup/tried")
+def tried():
+    """The page says that a channel played."""
+    setup_steps.remember(setup_steps.TRIED)
+    return {"ok": True}
 
 
 @router.get("/setup/try/{number:path}")
@@ -164,14 +195,18 @@ async def try_channel(number: str, request: Request, db: Session = Depends(get_d
     return BrowserResponse(source)
 
 
+def _iptv_me_step(template: str, step: str, **values):
+    if not config.IPTV_ME_URL:
+        return RedirectResponse("/setup/tv", status_code=303)
+    return setup_steps.render(template, step, **values)
+
+
 @router.get("/setup/people", response_class=HTMLResponse)
 def people_page():
-    """Who watches TV? Only when IPTV Me came with this app and still has just the profile it made itself."""
+    """Who watches TV? Only when IPTV Me came with this app."""
     if page := next_page():
         return RedirectResponse(page, status_code=303)
-    if not iptv_me.needs_people():
-        return RedirectResponse("/setup/popular", status_code=303)
-    return HTMLResponse(templates.get_template("setup_people.html").render({}))
+    return _iptv_me_step("setup_people.html", "people")
 
 
 class Watcher(BaseModel):
@@ -189,12 +224,10 @@ def add_people(people: Annotated[list[Watcher], Body(min_length=1, max_length=12
 
 @router.get("/setup/popular", response_class=HTMLResponse)
 def popular_page():
-    """The free TMDB key for the streaming rows. Only when IPTV Me came with this app and has no key."""
+    """The free TMDB key for the streaming rows. Only when IPTV Me came with this app."""
     if page := next_page():
         return RedirectResponse(page, status_code=303)
-    if not iptv_me.needs_key():
-        return RedirectResponse("/setup/teams", status_code=303)
-    return HTMLResponse(templates.get_template("setup_popular.html").render({}))
+    return _iptv_me_step("setup_popular.html", "popular")
 
 
 class Key(BaseModel):
@@ -211,13 +244,10 @@ def save_key(body: Key):
 
 @router.get("/setup/teams", response_class=HTMLResponse)
 def teams_page():
-    """The favorite teams for Games. Only when IPTV Me came with this app and has no teams."""
+    """The favorite teams for Games. Only when IPTV Me came with this app."""
     if page := next_page():
         return RedirectResponse(page, status_code=303)
-    sports = iptv_me.sports()
-    if not sports:
-        return RedirectResponse("/setup/tv", status_code=303)
-    return HTMLResponse(templates.get_template("setup_teams.html").render({"sports": sports}))
+    return _iptv_me_step("setup_teams.html", "teams", sports=iptv_me.sports())
 
 
 class FavoriteTeam(BaseModel):
@@ -248,8 +278,22 @@ def tv_page(request: Request, background_tasks: BackgroundTasks, error: str = ""
     host_header = request.headers.get("host")
     network_address.learn(host_header)
     background_tasks.add_task(_set_up_iptv_me)
-    return HTMLResponse(templates.get_template("setup_tv.html").render({
-        "address": config.ADVERTISED_BASE_URL, "host": config.HDHR_ADVERTISE_HOST, "known": network_address.is_known(),
-        "address_question": network_address.question(host_header), "address_page": "tv",
-        "together": bool(config.IPTV_ME_URL), "tv_address": iptv_me.tv_address(), "iptv_me_page": iptv_me.page_address(),
-        "error": error, "success": success}), background=background_tasks)
+    page = setup_steps.render(
+        "setup_tv.html", "tv", address=config.ADVERTISED_BASE_URL, host=config.HDHR_ADVERTISE_HOST,
+        known=network_address.is_known(), address_question=network_address.question(host_header), address_page="tv",
+        tv_address=iptv_me.tv_address(), error=error, success=success)
+    page.background = background_tasks
+    return page
+
+
+@router.post("/setup/tv")
+def tv_connected():
+    setup_steps.remember(setup_steps.TV)
+    return RedirectResponse(setup_steps.FINISH, status_code=303)
+
+
+@router.get(setup_steps.FINISH, response_class=HTMLResponse)
+def finish_page():
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    return setup_steps.render("setup_finish.html", "")

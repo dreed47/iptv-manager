@@ -1,6 +1,7 @@
 """The last two setup pages: play a channel in the browser, and connect a TV."""
 import asyncio
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -11,6 +12,9 @@ from fastapi.responses import StreamingResponse
 
 import config
 import hdhomerun_routes
+import iptv_me
+import network_address
+import setup_steps
 from streaming import browser_ts
 from test_pages import PagesCase
 
@@ -34,9 +38,11 @@ class PagesTest(PagesCase):
         self.assertIn('data-number="7.1"', page.text)
         self.assertIn("News &lt;One&gt;", page.text)
 
-    def test_try_without_channels_goes_on(self):
+    def test_try_without_channels(self):
         with mock.patch.object(hdhomerun_routes, "load_channel_lineup", return_value=[]):
-            self.assertEqual(self.get("/setup/try").headers["location"], "/setup/people")
+            page = self.get("/setup/try").text
+        self.assertIn("Pick some channels first", page)
+        self.assertNotIn("data-number=", page)
 
     def test_unfinished_setup_comes_first(self):
         with mock.patch("setup_routes.next_page", return_value="/setup"):
@@ -79,6 +85,76 @@ class PagesTest(PagesCase):
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs FFmpeg")
+class StepsTest(PagesCase):
+    """The step bar, and Back, Skip and Next."""
+    KNOWN = {"people": [{"id": 1, "name": "Me", "kids": False}], "only_me": True, "key": False, "chosen": {}, "teams": 0}
+    SPORTS = [{"key": "nfl", "name": "NFL", "teams": [("CHI", "Chicago Bears")]}]
+
+    def setUp(self):
+        super().setUp()
+        self.lineup, self.known = [], dict(self.KNOWN)
+        for patch in (mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me:5110"),
+                      mock.patch.object(config, "HDHR_ADVERTISE_HOST", "192.168.1.50"),
+                      mock.patch.object(network_address, "learn"),
+                      mock.patch.object(network_address, "is_known", return_value=True),
+                      mock.patch.object(iptv_me, "connect", return_value=False),
+                      mock.patch.object(iptv_me, "sports", return_value=self.SPORTS),
+                      mock.patch.object(iptv_me, "overview", side_effect=lambda: self.known),
+                      mock.patch.object(hdhomerun_routes, "load_channel_lineup", side_effect=lambda db: self.lineup)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def steps(self):
+        steps, _, _ = setup_steps.look(self.known)
+        return [step.name for step in steps if step.done]
+
+    def buttons(self, path):
+        """Where Back, Skip and Next go. A button that sends a form has no address."""
+        box = self.page(path).split('<div class="buttons">')[1].split("</div>")[0]
+        found = {words: address for address, words in re.findall(r'href="([^"]*)"[^>]*>([^<]+)</a>', box)}
+        return found | {words: "" for words in re.findall(r"<button[^>]*>([^<]+)</button>", box)}
+
+    def test_each_step_is_marked_when_it_is_done(self):
+        self.assertEqual(self.steps(), ["Provider"])
+        self.lineup = [{"GuideNumber": "7", "GuideName": "News", "URL": "x"}]
+        self.known |= {"only_me": False, "key": True, "teams": 2}
+        self.assertEqual(self.steps(), ["Provider", "Channels", "People", "Streaming", "Teams"])
+        self.assertEqual(self.client.post("/setup/tried").json(), {"ok": True})
+        self.assertEqual(self.client.post("/setup/tv", follow_redirects=False).headers["location"], "/setup/finish")
+        self.assertEqual(self.steps(), [step[1] for step in setup_steps.STEPS])
+        self.assertIn("Everything is set up", self.page("/setup/finish"))
+
+    def test_back_and_skip_follow_the_order(self):
+        pages = [setup_steps._href(step[0]) for step in setup_steps.STEPS] + [setup_steps.FINISH]
+        self.assertEqual(self.buttons("/setup"), {"Next": "/setup/channels"})
+        for before, page, following in zip(pages, pages[1:], pages[2:]):
+            if page in ("/setup/channels", "/setup/try"):
+                continue        # without channels there is nothing to try
+            found = self.buttons(page)
+            self.assertEqual((found["Back"], found["Skip"]), (before, following), page)
+        self.assertEqual(self.buttons("/setup/channels")["Skip"], "/setup/people")
+        self.assertEqual(self.buttons("/setup/finish"), {"Back": "/setup/tv", "Go to Home": "/"})
+
+    def test_a_finished_step_has_no_skip(self):
+        self.known |= {"only_me": False, "key": True, "teams": 2}
+        for page in ("people", "popular", "teams"):
+            self.assertNotIn("Skip", self.buttons(f"/setup/{page}"), page)
+
+    def test_every_step_says_what_it_does_on_the_tv(self):
+        self.lineup = [{"GuideNumber": "7", "GuideName": "News", "URL": "x"}]
+        for step in setup_steps.STEPS:
+            page = self.page(setup_steps._href(step[0]))
+            self.assertIn('class="on-tv"', page, step[0])
+            self.assertIn(f'>{step[1]}</', page, step[0])
+
+    def test_without_iptv_me_the_list_is_shorter(self):
+        with mock.patch.object(config, "IPTV_ME_URL", ""):
+            self.known = None
+            page = self.page("/setup/finish")
+        self.assertNotIn("Streaming", page)
+        self.assertIn("All 4 steps", page)
+
+
 class BrowserSoundTest(PagesCase):
     def run_response(self, leave_after=None, chunks=1):
         made = subprocess.run(

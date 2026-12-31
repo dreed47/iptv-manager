@@ -1,18 +1,8 @@
-{% extends "base_slim.html" %}
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
 {% block title %}Getting your channels{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}IPTV Manager setup{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 560px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 20px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+{% block step_styles %}
     .setup .other { text-align: center; margin-top: 16px; font-size: 0.9rem; color: var(--text-muted); }
-    .answer { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin: 16px 0; line-height: 1.5; }
-    .answer.good { border-color: var(--success); }
     .steps { list-style: none; margin: 8px 0 20px; }
     .steps li { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; color: var(--text-muted); }
     .steps li::before { content: '○'; width: 1.2em; text-align: center; }
@@ -23,10 +13,8 @@
     .steps b { margin-left: auto; font-weight: 600; }
     @keyframes pulse { 50% { opacity: 0.25; } }
     @media (prefers-reduced-motion: reduce) { .steps li.now::before { animation: none; } }
-    .setup .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <div class="card">
     <h1 id="title" aria-live="polite">Getting your channels</h1>
     <p class="lead" id="lead">This usually takes 1 to 5 minutes. You can close this page. The work goes on.</p>
@@ -44,9 +32,8 @@
       <form method="post" action="/setup/retry"><button class="btn btn-primary">Try again</button></form>
       <a class="btn btn-outline" href="/setup">Change the login</a>
     </div>
-    <div class="buttons" id="done" hidden><a class="btn btn-success" href="/setup/channels">Continue</a></div>
+    <div id="done" hidden>{{ controls.links("", "", next) }}</div>
   </div>
-</div>
 {% endblock %}
 {% block extra_scripts %}
 <script>

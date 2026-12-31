@@ -1,16 +1,7 @@
-{% extends "base_slim.html" %}
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
 {% block title %}Your teams{% endblock %}
-{% block back_link %}{% endblock %}
-{% block page_title %}Your teams{% endblock %}
-{% block extra_styles %}
-    .phone-tabs, .slim-header .phone-top { display: none !important; }
-    .setup { max-width: 640px; margin: 0 auto; }
-    .setup .card { padding: 24px; }
-    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
-    .setup p { line-height: 1.5; }
-    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
-    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
-    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+{% block step_styles %}
     .setup input[type="search"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
     .setup details { border-bottom: 1px solid var(--border); }
     .setup summary { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
@@ -21,37 +12,38 @@
     .teams label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
     .teams label[hidden], .setup details[hidden] { display: none; }
     .teams input { width: 20px; height: 20px; flex: none; }
-    .problem { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin-top: 16px; line-height: 1.5; }
 {% endblock %}
-{% block content %}
-<div class="setup">
+{% block step %}
   <form class="card" id="form">
     <h1>Which teams do you follow?</h1>
-    <p class="lead">Their games come first on the Games page of your TV. Everyone in the house shares this list. You can also choose teams later, on the TV.</p>
+    <p class="on-tv"><strong>On your TV:</strong> the Games page lists today's games and the channel that shows each one. Your teams come first. Everybody in the house shares this list.</p>
+    {% if not me or not sports %}
+    <div class="problem">IPTV Me doesn't answer right now. Reload this page in a minute, or choose Skip.</div>
+    {{ controls.links(back, next) }}
+    {% else %}
+    {% if done %}<p class="lead">Tick more teams to add them. To remove a team, use the Games page on the TV.</p>{% endif %}
     <input type="search" id="find" autocomplete="off" aria-label="Find a team" placeholder="Find a team">
     {% for sport in sports %}
     <details>
       <summary>{{ sport.name }} <span></span></summary>
       <div class="teams">
         {% for code, name in sport.teams %}
-        <label><input type="checkbox" data-sport="{{ sport.key }}" value="{{ code }}"> {{ name }}</label>
+        <label><input type="checkbox" data-sport="{{ sport.key }}" value="{{ code }}"{% if code in me.chosen.get(sport.key, []) %} checked disabled{% endif %}> {{ name }}</label>
         {% endfor %}
       </div>
     </details>
     {% endfor %}
     <p id="none" hidden>No team has that name.</p>
     <div class="problem" id="problem" role="alert" hidden></div>
-    <div class="buttons">
-      <button class="btn btn-success" id="save">Continue</button>
-      <a class="btn btn-outline" href="/setup/tv">Skip</a>
-    </div>
+    {{ controls.buttons(back, "" if done else next) }}
+    {% endif %}
   </form>
-</div>
 {% endblock %}
 {% block extra_scripts %}
-<script>
+{% if me and sports %}<script>
+  const NEXT = {{ next|tojson }}, DONE = {{ done|tojson }};
   const get = id => document.getElementById(id);
-  const sports = [...document.querySelectorAll('details')];
+  const sports = [...document.querySelectorAll('#form details')];
 
   function say(text) {
     get('problem').textContent = text;
@@ -84,19 +76,20 @@
 
   get('form').onsubmit = async event => {
     event.preventDefault();
-    const teams = [...document.querySelectorAll('.teams input:checked')].map(box => ({sport: box.dataset.sport, team: box.value}));
+    const teams = [...document.querySelectorAll('.teams input:checked:not(:disabled)')].map(box => ({sport: box.dataset.sport, team: box.value}));
+    if (!teams.length && DONE) return location.href = NEXT;
     if (!teams.length) return say('Choose a team, or choose Skip.');
     say('');
     get('save').disabled = true;
     try {
       const reply = await fetch('/setup/teams', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(teams)});
       const answer = await reply.json();
-      if (answer.ok) return location.href = '/setup/tv';
+      if (answer.ok) return location.href = NEXT;
       say(answer.message || "That didn't work. Try again.");
     } catch (error) {
       say("This app doesn't answer. Try again in a minute.");
     }
     get('save').disabled = false;
   };
-</script>
+</script>{% endif %}
 {% endblock %}

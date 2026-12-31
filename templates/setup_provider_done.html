@@ -1,0 +1,24 @@
+{% extends "setup_base.html" %}
+{% import "_setup_buttons.html" as controls %}
+{% block title %}Your provider{% endblock %}
+{% block step_styles %}
+    .setup details { margin-top: 16px; }
+    .setup summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--primary); }
+{% endblock %}
+{% block step %}
+  {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
+  <div class="card">
+    <h1>Your provider</h1>
+    <p class="on-tv"><strong>On your TV:</strong> all channels, movies and series come through this one login. It stays on the computer that runs this app. The TV never gets it.</p>
+    {% if provider %}{% include "_provider_state.html" %}{% endif %}
+    {% if accounts == 1 and provider %}
+    <details>
+      <summary>Change the login</summary>
+      {% with test_url="/provider/test", save_url="/setup/login", save_label="Save", keep_password=true %}{% include "_provider_form.html" %}{% endwith %}
+    </details>
+    {% else %}
+    <p>You have {{ accounts }} provider accounts. This setup leaves them as they are. To change one, open <a href="/providers">Providers</a>.</p>
+    {% endif %}
+    {{ controls.links("", "", next) }}
+  </div>
+{% endblock %}
