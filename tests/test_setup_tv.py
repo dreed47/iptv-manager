@@ -67,7 +67,10 @@ class PagesTest(PagesCase):
             text = self.get("/setup/tv").text
         self.assertIn('data-copy="http://192.168.1.50:5005"', text)
         self.assertIn('data-copy="http://192.168.1.50:5005/epg.xml"', text)
-        self.assertIn('href="http://192.168.1.50:5110"', text)
+        self.assertIn('href="http://192.168.1.50:5110/settings#sources"', text)
+        self.assertIn('class="type">192.168.1.50:5110/tv<', text)
+        self.assertLess(text.index("Install the IPTV Me server"), text.index("Get the Downloader app"))
+        self.assertNotIn("Your TV is connected", text)
 
     def test_tv_page_asks_for_an_unknown_address(self):
         question = {"known": False, "current": "", "suggested": "192.168.1.60"}
@@ -122,6 +125,10 @@ class StepsTest(PagesCase):
         self.assertEqual(self.client.post("/setup/tried").json(), {"ok": True})
         self.assertEqual(self.client.post("/setup/tv", follow_redirects=False).headers["location"], "/setup/finish")
         self.assertEqual(self.steps(), [step[1] for step in setup_steps.STEPS])
+        with mock.patch("network_address.is_known", return_value=True):
+            text = self.page("/setup/tv")
+        self.assertLess(text.index("Your TV is connected"), text.index("<summary>Connect another TV"))
+        self.assertLess(text.index("<summary>Connect another TV"), text.index("Get the Downloader app"))
         self.assertIn("Everything is set up", self.page("/setup/finish"))
 
     def test_back_and_skip_follow_the_order(self):

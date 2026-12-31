@@ -12,21 +12,31 @@
     .setup .picture { display: block; width: 100%; max-width: 420px; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; }
 {% endblock %}
 {% macro copy(text, label) %}<div class="copy"><code>{{ text }}</code><button class="btn btn-outline" type="button" data-copy="{{ text }}" aria-label="Copy {{ label }}">Copy</button></div>{% endmacro %}
-{% block step %}
-  {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
-  {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
-  {% include "_address_question.html" %}
-  {% if known and together %}
-  <div class="card">
-    <h1>Put IPTV Me on your TV</h1>
-    <p class="lead">You watch in IPTV Me, an app for Google TV and Android TV. Do these steps on the TV, with its remote.</p>
-    <p class="on-tv"><strong>On your TV:</strong> everything from the earlier steps is already there. The app gets it from this computer, so you never type your provider's login on the TV.</p>
+{% macro server_steps() %}
+    <p class="lead">IPTV Me has a small server of its own, for favorites and profiles. Set it up once, before you go to the TV.</p>
+    <p style="margin-top: 14px;"><strong>This app's address</strong>, which IPTV Me asks for:</p>
+    {{ copy(address, "this app's address") }}
+    <h2 style="margin-top: 22px;">The easy way</h2>
+    <p>Open an AI agent that can run commands on the computer where this app runs, such as Claude Code. Paste this. It does all the steps with you.</p>
+    {{ copy("Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md and set up IPTV Me for me. My IPTV Manager already runs at " ~ address ~ ". Ask me what you need to know first.", "the text for the agent") }}
+    <h2 style="margin-top: 22px;">Do it yourself</h2>
+    <ol style="margin-top: 10px;">
+      <li><h2>Install the IPTV Me server</h2>
+        Use the computer where this app runs. <a href="https://github.com/dreed47/iptv-me/blob/master/server/README.md#run" target="_blank" rel="noopener">See how to install it</a>.</li>
+      <li><h2>Tell it where this app is</h2>
+        Open <a href="{{ iptv_me_page }}/settings#sources" target="_blank" rel="noopener">IPTV Me's settings</a>. Under <strong>Sources</strong>, choose <strong>Find it for me</strong>, or enter this app's address.</li>
+    </ol>
+{% endmacro %}
+{% macro tv_steps() %}
+    <p class="lead">You watch in IPTV Me, an app for Google TV and Android TV. It needs Android 9 or later. Do these steps on the TV, with its remote.</p>
+    <p class="on-tv"><strong>On your TV:</strong> {% if together %}everything from the earlier steps is already there. The app gets it{% else %}the channels, movies and series that this app has. IPTV Me gets them{% endif %} from this computer, so you never type your provider's login on the TV.</p>
     <ol>
       <li><h2>Get the Downloader app</h2>
         Open the Google Play Store on the TV. Search for <strong>Downloader</strong>. Install it, and then open it. If it asks to use your files, choose <strong>Allow</strong>.</li>
       <li><h2>Type this address in the white box at the top</h2>
         Downloader looks like a web browser and shows news and ads. Ignore all of that.
         <code class="type">{{ iptv_me_page.removeprefix("http://") }}/tv</code>
+        {% if not together %}If IPTV Me's server runs on another computer, type that computer's address instead.{% endif %}
         <svg class="picture" viewBox="0 0 420 200" role="img" aria-label="Downloader, with an arrow to the white box at the top of the screen">
           <rect width="420" height="200" fill="#f4f4f4"/><rect width="420" height="34" fill="#f47721"/>
           <rect x="14" y="14" width="66" height="7" rx="3.5" fill="#fff" opacity=".7"/>
@@ -46,42 +56,43 @@
     </ol>
     <p>Do steps 2 to 5 again on every other TV. They all share the same people, favorites and watchlists.</p>
     <p><strong>Leave this computer on.</strong> When it sleeps or is off, the TV has nothing to play.</p>
+{% endmacro %}
+{% block step %}
+  {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
+  {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
+  {% include "_address_question.html" %}
+  {% if known and done %}
+  <div class="card">
+    <h1>Your TV is connected</h1>
+    <p class="lead">There's nothing more to do here. To connect another TV, open the steps below.</p>
   </div>
-
+  <details class="card fold">
+    <summary>Connect another TV</summary>
+    {{ tv_steps() }}
+  </details>
+  {% if not together %}
+  <details class="card fold">
+    <summary>Set up IPTV Me's server</summary>
+    {{ server_steps() }}
+  </details>
+  {% endif %}
+  {% elif known %}
+  {% if not together %}
+  <div class="card">
+    <h1>Set up IPTV Me's server</h1>
+    {{ server_steps() }}
+  </div>
+  {% endif %}
+  <div class="card">
+    <h1>Put IPTV Me on your TV</h1>
+    {{ tv_steps() }}
+  </div>
+  {% endif %}
+  {% if known %}
   <div class="card">
     <h1>Profiles and settings</h1>
     <p>Add people, pictures and favorite teams on <a href="{{ iptv_me_page }}/settings#profiles" target="_blank" rel="noopener">IPTV Me's own page</a>. It works on a phone too.</p>
   </div>
-  {% elif known %}
-  <div class="card">
-    <h1>Connect your TV</h1>
-    <p class="lead">You watch in IPTV Me, an app for Android TV and Google TV. It has a small server of its own, for favorites and profiles.</p>
-    <p class="on-tv"><strong>On your TV:</strong> IPTV Me shows the channels, movies and series that this app has. It gets everything from this computer, so you never type your provider's login on the TV.</p>
-    <p><strong>This app's address</strong>, which IPTV Me asks for:</p>
-    {{ copy(address, "this app's address") }}
-  </div>
-
-  <div class="card">
-    <h1>The easy way</h1>
-    <p>Open an AI agent that can run commands on the computer where this app runs, such as Claude Code. Paste this. It does all the steps with you.</p>
-    {{ copy("Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md and set up IPTV Me for me. My IPTV Manager already runs at " ~ address ~ ". Ask me what you need to know first.", "the text for the agent") }}
-  </div>
-
-  <div class="card">
-    <h1>Do it yourself</h1>
-    <ol style="margin-top: 14px;">
-      <li><h2>Install the IPTV Me server</h2>
-        Use the computer where this app runs. <a href="https://github.com/dreed47/iptv-me/blob/master/server/README.md#run" target="_blank" rel="noopener">See how to install it</a>.</li>
-      <li><h2>Tell it where this app is</h2>
-        Open <a href="http://{{ host }}:5110" target="_blank" rel="noopener">http://{{ host }}:5110</a>. Choose <strong>Preferences</strong>, and under <strong>Sources</strong>, enter this app's address from the top of this page.</li>
-      <li><h2>Put IPTV Me on the TV</h2>
-        It needs Android 9 or later. <a href="https://github.com/dreed47/iptv-me/blob/master/agent.md#step-6-install-it-on-the-tv" target="_blank" rel="noopener">See how to install it</a>.</li>
-      <li><h2>Open IPTV Me on the TV</h2>
-        It looks for its server by itself. Press OK on the one it finds. If it finds nothing, choose <strong>Type the address</strong> and enter this:
-        {{ copy(host, "the address for the TV") }}</li>
-    </ol>
-  </div>
-
   {% endif %}
   {% if known %}
   <details class="card fold">
@@ -91,7 +102,7 @@
   </details>
   {% endif %}
   <form class="card" method="post" action="/setup/tv">
-    <p>{% if done %}Your TV is connected.{% else %}Done on the TV? Choose <strong>Next</strong>. Not now? Choose <strong>Skip</strong>, and come back later with {% if simple_view() %}<strong>Connect a TV</strong> on the Home page{% else %}<strong>What else it can do</strong> &gt; <strong>Open Setup</strong> in the menu{% endif %}.{% endif %}</p>
+    {% if not done %}<p>Done on the TV? Choose <strong>Next</strong>. Not now? Choose <strong>Skip</strong>, and come back later with {% if simple_view() %}<strong>Connect a TV</strong> on the Home page{% else %}<strong>What else it can do</strong> &gt; <strong>Open Setup</strong> in the menu{% endif %}.</p>{% endif %}
     {{ controls.buttons(back, "" if done else next) }}
   </form>
 {% endblock %}
