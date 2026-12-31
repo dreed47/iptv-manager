@@ -2,6 +2,11 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.4
+
+- The one-command install now shows that it is working, with a clock and a progress bar. Updates show it too, starting with the one after this.
+- New installs and updates now use the exact versions of Python and its packages that were tested.
+
 ## 0.3
 
 - Easier start: one command installs IPTV Manager and IPTV Me together on a Linux computer, and one command updates both. If you already run them separately, nothing changes for you.
