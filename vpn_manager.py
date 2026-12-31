@@ -17,6 +17,8 @@ import time
 
 import requests as _requests
 
+import config
+
 logger = logging.getLogger(__name__)
 
 _VPN_DIR   = "/tmp/vpn"
@@ -31,6 +33,11 @@ _vpn_lock = threading.Lock()
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def device_ready() -> bool:
+    """Whether this container was given the network device that a VPN needs."""
+    return os.path.exists("/dev/net/tun")
+
 
 def _find_openvpn() -> str | None:
     """Return path to openvpn binary or None."""
@@ -153,7 +160,12 @@ def start_vpn(config_str: str, username: str, password: str) -> tuple[bool, str]
                 "(add 'openvpn' to apt-get install in Dockerfile)"
             )
 
-        if not os.path.exists("/dev/net/tun"):
+        if not device_ready():
+            if config.IPTV_ME_URL:   # installed with one-install/install.sh
+                return False, (
+                    "This computer doesn't give IPTV Manager the network device a VPN needs. "
+                    "See \"VPN\" in docs/easy-install.md."
+                )
             return False, (
                 "/dev/net/tun not available. If .env has COMPOSE_FILE=docker-compose.no-vpn.yml, "
                 "change it to docker-compose.yml. On the Docker host run: "
@@ -234,6 +246,13 @@ def start_vpn(config_str: str, username: str, password: str) -> tuple[bool, str]
                             ["ip", "route", "replace", "default", "via", gw_ip, "dev", gw_iface, "table", "100"],
                             check=True, capture_output=True,
                         )
+                        # Containers next to this one, such as IPTV Me, are reached directly. By way of
+                        # the gateway their replies get lost.
+                        if docker_net:
+                            subprocess.run(
+                                ["ip", "route", "replace", docker_net, "dev", gw_iface, "table", "100"],
+                                check=True, capture_output=True,
+                            )
                         # Route marked packets (mark=1) through table 100
                         subprocess.run(
                             ["ip", "rule", "add", "fwmark", "1", "table", "100", "priority", "100"],

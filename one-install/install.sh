@@ -135,6 +135,30 @@ first_settings() {
     )
 }
 
+# VPN_DEVICE is written once, so somebody who sets it to /dev/null keeps the VPN off.
+allow_vpn() {
+    grep -q '^VPN_DEVICE=' "$DIR/.env" || [ ! -c /dev/net/tun ] || set_vpn_device /dev/net/tun
+}
+set_vpn_device() {
+    # The file can lack its last line end after somebody's edit. Writing into it keeps its owner and rights.
+    lines=$(grep -v '^VPN_DEVICE=' "$DIR/.env")
+    printf '%s\n' "$lines" "VPN_DEVICE=$1" >"$DIR/.env"
+}
+
+start_apps() { compose up -d --no-build >"$TMP/up.log" 2>&1; }
+# The VPN is an extra: where the computer refuses it, TV works without.
+start() {
+    start_apps && return 0
+    [ "$(setting VPN_DEVICE)" = /dev/net/tun ] || return 1
+    set_vpn_device /dev/null
+    if start_apps; then
+        say "This computer doesn't allow the built-in VPN, so it's off. Everything else works."
+        return 0
+    fi
+    set_vpn_device /dev/net/tun
+    return 1
+}
+
 compose() { (cd "$DIR" && $DOCKER compose "$@"); }
 
 # The new code goes in, and the old code comes back when it can't be built. The running copy stays up until then.
@@ -196,6 +220,7 @@ main() {
     check_space
     mkdir -p "$DIR"
     first_settings
+    allow_vpn
     say "Getting the newest versions."
     download
     before="$(version "$DIR/iptv-manager/VERSION") $(version "$DIR/iptv-me/server/VERSION")"
@@ -212,7 +237,7 @@ main() {
     fi
     # Also without a new version: this repairs an install that stopped halfway, and uses a changed .env.
     build
-    compose up -d --no-build >"$TMP/up.log" 2>&1 || {
+    start || {
         tail -n 5 "$TMP/up.log" >&2
         stop "The apps could not start."
     }

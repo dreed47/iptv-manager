@@ -98,6 +98,25 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 
 - **Rows of what's popular on Netflix and others:** if you skipped that page, choose **Home** > **Open Setup** > **Streaming**.
 - **An antenna, a second provider, Plex or Jellyfin:** choose **What else it can do** in IPTV Manager's menu. It explains each one and who it's for. You don't need any of them to watch TV.
+- **A VPN:** the apps are ready for one when your computer supports it. See [VPN](#vpn).
+- **More settings:** everything in the [list of settings](env_vars.md) works here too, except the first table's ports and names. Add a line to `~/iptv/.env`, such as `HDHR_TUNER_COUNT=3`, and run `sh ~/iptv/update.sh`. Updates keep that file.
+- **Movies and series in Jellyfin:** the files for Jellyfin are in `~/iptv/data/iptv-manager/library`.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
 - **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.
+
+### VPN
+
+Most homes don't need a VPN. It helps when your internet company slows down or blocks your provider. You need an account with a VPN service that gives you an OpenVPN file.
+
+To turn it on, choose **What else it can do** > **VPN** in IPTV Manager's menu. Only the traffic from IPTV Manager goes through the VPN, not the rest of your home.
+
+If the page says this computer isn't ready:
+
+1. In Terminal, run `sudo modprobe tun`.
+2. Open `~/iptv/.env` in a text editor, and delete the line that starts with `VPN_DEVICE=`, if there is one.
+3. Run `sh ~/iptv/update.sh`.
+
+If the apps run in a Proxmox container, the container needs the device first. See [Proxmox VE / LXC](DEPLOYMENT.md#proxmox-ve--lxc).
+
+To leave the VPN's device out, set `VPN_DEVICE=/dev/null` in `~/iptv/.env`, and run `sh ~/iptv/update.sh`.

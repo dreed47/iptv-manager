@@ -11,6 +11,7 @@ All variables are optional unless marked **required**. Defaults shown.
 | `APP_PORT` | `5005` | Host port (bridge mode) and uvicorn listen port |
 | `CONTAINER_NAME` | `iptv-app` | Docker container name — change when running multiple instances |
 | `MEMORY_LIMIT` | `512m` | Docker memory cap (`512m`, `1g`, `2g`, …). `sample.env` sets `2g`, because building the default US guide needs over 1 GB for a moment. |
+| `VPN_DEVICE` | `/dev/null` | One-command install only. `/dev/net/tun` makes the built-in VPN possible. The installer sets it when the computer supports a VPN. |
 | `CPU_LIMIT` | `1.0` | Docker CPU cores cap |
 | `RESTART_POLICY` | `unless-stopped` | Docker restart policy (`no`, `always`, `unless-stopped`, `on-failure`) |
 | `TZ` | `UTC` | Timezone for log timestamps (tz database name, e.g. `America/New_York`) |

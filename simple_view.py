@@ -7,6 +7,7 @@ from sqlalchemy.exc import OperationalError
 
 import config
 import iptv_me
+import vpn_manager
 from models import SessionLocal, get_app_config, set_app_config
 
 KEY = "simple_view"
@@ -43,7 +44,7 @@ def more():
     together = bool(config.IPTV_ME_URL)
     return HTMLResponse(templates.get_template("more.html").render(
         friendly_name=config.HDHR_FRIENDLY_NAME, page_title="What else it can do", active_page="more",
-        address=config.ADVERTISED_BASE_URL, together=together,
+        address=config.ADVERTISED_BASE_URL, together=together, vpn_ready=vpn_manager.device_ready(),
         iptv_me_page=iptv_me.page_address() if together else ""))
 
 

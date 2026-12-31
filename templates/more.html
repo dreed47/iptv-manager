@@ -63,9 +63,9 @@
 
 <div class="card">
   <h2 class="card-title">For experts</h2>
-  {% call feature("VPN", "" if together else "/tools#vpnToolsTitle", "Open VPN settings") %}
+  {% call feature("VPN", "/tools#vpnToolsTitle", "Open VPN settings") %}
   <p><strong>For you if</strong> your internet company slows down or blocks your provider. Only the traffic to your provider goes through the VPN. You need an account with a VPN service that gives you an OpenVPN file.</p>
-  <p>{% if together %}It doesn't work in this kind of install, where IPTV Manager and IPTV Me were set up together. That install leaves out the extra rights a VPN needs.{% else %}It also needs extra rights that a new install doesn't have. <a href="{{ guide }}#openvpn" target="_blank" rel="noopener">See how to add them</a>.{% endif %}</p>
+  <p>{% if vpn_ready %}This computer is ready for it.{% elif together %}This computer isn't ready for it yet. <a href="https://github.com/dreed47/iptv-manager/blob/master/docs/easy-install.md#vpn" target="_blank" rel="noopener">See what to do</a>.{% else %}It also needs extra rights that a new install doesn't have. <a href="{{ guide }}#openvpn" target="_blank" rel="noopener">See how to add them</a>.{% endif %}</p>
   {% endcall %}
   {% call feature("Home Assistant", "/tools#mqttToolsTitle", "Open MQTT settings") %}
   <p><strong>For you if</strong> you run Home Assistant with MQTT. It then shows what is playing, for example on a dashboard.</p>

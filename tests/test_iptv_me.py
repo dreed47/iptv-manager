@@ -1,6 +1,8 @@
 """Both apps installed together: IPTV Me gets this app's address, and a person's own choice stays."""
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -350,10 +352,50 @@ class ComposeTest(unittest.TestCase):
         manager = self.both.split("  iptv-me:\n")[0]
         self.assertEqual(re.findall(r"- \./data/iptv-manager/\w+:(/app/\w+)", manager), inside)
 
-    def test_needs_no_settings_file(self):
-        self.assertNotIn("env_file", self.both)
-        self.assertIn("STREAM_ENGINE: engine", self.both)
-        self.assertEqual(re.findall(r"\$\{\w+\}", self.both), [])     # every setting has a value of its own
+    def test_every_setting_has_a_value_of_its_own(self):
+        self.assertIn("STREAM_ENGINE: ${STREAM_ENGINE:-engine}", self.both)
+        self.assertEqual(re.findall(r"\$\{\w+\}", self.both), [])
+
+    def test_only_the_manager_gets_the_settings_file_and_vpn_rights(self):
+        manager, me = self.both.split("  iptv-me:\n")
+        for part in ("    env_file: .env\n", "    cap_add:\n      - NET_ADMIN\n",
+                     '    devices:\n      - "${VPN_DEVICE:-/dev/null}"\n'):
+            self.assertIn(part, manager)
+            self.assertNotIn(part, me)
+
+
+class InstallTest(unittest.TestCase):
+    """Parts of install.sh, in a temporary folder, with a stand-in for Docker."""
+
+    def run_part(self, part, env, refuses="nothing"):
+        with open(os.path.join(ROOT, "one-install", "install.sh")) as f:
+            script = f.read().removesuffix('main "$@"\n')
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, ".env")
+            with open(path, "w") as f:
+                f.write(env)
+            stand_in = f'compose() {{ ! grep -q "{refuses}" "$DIR/.env"; }}\n'
+            done = subprocess.run(["sh", "-c", f"{script}\n{stand_in}TMP=$DIR\n{part}\n"], capture_output=True,
+                                  text=True, env={"PATH": os.environ["PATH"], "HOME": folder, "IPTV_DIR": folder})
+            with open(path) as f:
+                return done.returncode, done.stdout, f.read()
+
+    def test_the_apps_start_without_the_vpn_when_the_computer_refuses_it(self):
+        code, said, env = self.run_part("start", "TZ=UTC\nVPN_DEVICE=/dev/net/tun\n", refuses="/dev/net/tun")
+        self.assertEqual((code, env), (0, "TZ=UTC\nVPN_DEVICE=/dev/null\n"))
+        self.assertIn("doesn't allow the built-in VPN", said)
+
+    def test_another_problem_leaves_the_vpn_on(self):
+        env = "TZ=UTC\nVPN_DEVICE=/dev/net/tun\n"
+        self.assertEqual(self.run_part("start", env, refuses="TZ"), (1, "", env))
+
+    def test_the_vpn_stays_off_when_somebody_turned_it_off(self):
+        env = "TZ=UTC\nVPN_DEVICE=/dev/null\n"
+        self.assertEqual(self.run_part("allow_vpn", env), (0, "", env))
+
+    def test_a_missing_last_line_end_does_no_harm(self):
+        self.assertEqual(self.run_part("set_vpn_device /dev/net/tun", "TZ=UTC\nA=b")[2],
+                         "TZ=UTC\nA=b\nVPN_DEVICE=/dev/net/tun\n")
 
 
 if __name__ == "__main__":

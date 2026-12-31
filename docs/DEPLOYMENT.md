@@ -317,7 +317,9 @@ The app can route all outbound container traffic (connections to your IPTV provi
 
 ### Docker Requirements
 
-New installs run without the rights the VPN needs. To add them, change this line in `.env`, then run `docker compose up -d`:
+If you used the [one-command install](easy-install.md), skip this part: it adds what the VPN needs by itself. See [VPN](easy-install.md#vpn).
+
+Other new installs run without the rights the VPN needs. To add them, change this line in `.env`, then run `docker compose up -d`:
 
 ```sh
 COMPOSE_FILE=docker-compose.yml

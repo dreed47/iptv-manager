@@ -136,7 +136,7 @@ You start in **Simple view**, a short menu with five pages:
 - **Health Check Endpoint** — `GET /api/health` returns stream reachability as JSON; integrates with Uptime Kuma (JSON Query monitor) and Home Assistant (REST sensor). Skips the test automatically when a live stream is active to avoid interruptions.
 - **Resilient Stream Proxy** — Automatically reconnects on upstream drops. Detects token-expiry errors (407) and session-rejection errors (458) and refreshes the channel lineup immediately for a fresh URL before retrying.
 - **Scheduled M3U Refresh** — Set a refresh interval (in hours) per config so playlists stay current without manual re-fetching.
-- **Docker** — Works on macOS and Linux with no changes. The built-in VPN needs extra rights (`NET_ADMIN` and `/dev/net/tun`). New installs leave them out; to add them, set `COMPOSE_FILE=docker-compose.yml` in `.env`.
+- **Docker** — Works on macOS and Linux with no changes. The built-in VPN needs extra rights (`NET_ADMIN` and `/dev/net/tun`). The one-command install for both apps adds them when the computer supports a VPN. Other new installs leave them out; to add them, set `COMPOSE_FILE=docker-compose.yml` in `.env`.
 
 ## How it works in the full view
 

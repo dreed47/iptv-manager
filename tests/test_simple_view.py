@@ -60,9 +60,19 @@ class More(PagesCase):
         self.assertNotIn("Open IPTV Me<", alone)
         with mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me.test"):
             together = self.page("/more")
-        self.assertNotIn("/tools#vpnToolsTitle", together)
+        self.assertIn("/tools#vpnToolsTitle", together)
         self.assertIn("Open IPTV Me<", together)
         self.assertIn(':5110/settings#sources"', together)
+
+    def test_vpn_says_whether_this_computer_is_ready(self):
+        for url in ("", "http://iptv-me.test"):
+            with mock.patch.object(config, "IPTV_ME_URL", url):
+                with mock.patch("vpn_manager.device_ready", return_value=True):
+                    self.assertIn("This computer is ready for it.", self.page("/more"))
+                with mock.patch("vpn_manager.device_ready", return_value=False):
+                    page = self.page("/more")
+                self.assertNotIn("This computer is ready for it.", page)
+                self.assertIn("easy-install.md#vpn" if url else "DEPLOYMENT.md#openvpn", page)
 
 
 class SimpleCase(PagesCase):

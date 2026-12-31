@@ -1,22 +1,30 @@
 # Runs IPTV Manager and IPTV Me together, for a home that wants only the TV app.
 # The two apps' code sits in folders next to this file. Everything people save is in data/,
 # so new code can replace old code without touching it.
-# Optional settings go in a file named .env next to this one, such as TZ=America/New_York.
+# Settings go in a file named .env next to this one, such as TZ=America/New_York. IPTV Manager reads
+# all of its own from there too: see iptv-manager/docs/env_vars.md. The ones named below are fixed here.
 name: ${INSTALL_NAME:-iptv}
 
 services:
   iptv-manager:
     build: ${MANAGER_CODE:-./iptv-manager}
     init: true
+    env_file: .env
     environment:
       TZ: ${TZ:-UTC}
-      STREAM_ENGINE: engine
+      STREAM_ENGINE: ${STREAM_ENGINE:-engine}
       UPDATE_CHECK: ${UPDATE_CHECK:-on}
       UPDATE_COMMAND: ${UPDATE_COMMAND:-sh ~/iptv/update.sh}
       IPTV_ME_URL: http://iptv-me:5110
       IPTV_ME_PORT: ${ME_PORT:-5110}
       IPTV_ME_INSIDE_URL: http://iptv-manager:5005     # a firewall can block the home address
-      HDHR_ADVERTISE_PORT: ${MANAGER_PORT:-5005}
+      HDHR_ADVERTISE_PORT: ${HDHR_ADVERTISE_PORT:-${MANAGER_PORT:-5005}}
+    # For the built-in VPN. install.sh sets VPN_DEVICE when this computer has the device; asking for
+    # a missing one would stop the app from starting. /dev/null is always there and does nothing.
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "${VPN_DEVICE:-/dev/null}"
     ports:
       - "${MANAGER_PORT:-5005}:5005"
     volumes:
@@ -27,7 +35,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2g      # building the TV guide needs over 1 GB for a moment
+          memory: ${MEMORY_LIMIT:-2g}      # building the TV guide needs over 1 GB for a moment
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5005/"]
