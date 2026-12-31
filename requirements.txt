@@ -1,8 +1,29 @@
-fastapi
-uvicorn
-sqlalchemy
-pydantic
-jinja2
-python-multipart
-requests
-paho-mqtt
+# Exact versions, so a new install gets what was tested. To update: change
+# the numbers, build, run the tests, then commit both lists together.
+
+# Used by the app
+fastapi==0.169.0
+uvicorn==0.58.0
+sqlalchemy==2.1.10
+pydantic==2.14.4
+jinja2==3.1.6
+python-multipart==0.0.37
+requests==2.34.2
+paho-mqtt==2.2.0
+
+# Needed by those
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+h11==0.16.0
+idna==3.22
+markupsafe==3.0.4
+opentelemetry-api==1.46.2
+pydantic_core==2.50.5
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.1
