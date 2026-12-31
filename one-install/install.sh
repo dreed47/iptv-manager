@@ -15,7 +15,55 @@ DOCKER=docker
 SPACE_MB=4000
 
 say() { printf '%s\n' "$@"; }
-stop() { printf '\n%s\n' "$1" >&2; exit 1; }
+stop() { finished; printf '\n%s\n' "$1" >&2; exit 1; }
+
+# working <what is happening> [build log]: says it, and keeps a short line moving below it until
+# `finished`, so a long wait doesn't look stuck. Without a screen, such as in a log file, nothing moves.
+SPINNER=
+working() {
+    finished
+    say "$1"
+    [ -t 1 ] || return 0
+    spin "${2:-}" </dev/null 2>/dev/null &
+    SPINNER=$!
+}
+finished() {
+    [ -n "$SPINNER" ] || return 0
+    kill "$SPINNER" 2>/dev/null || true
+    wait "$SPINNER" 2>/dev/null || true
+    SPINNER=
+    printf '\r\033[K'
+}
+done_now() { finished; say "  Done."; }
+
+spin() {
+    trap 'exit 0' TERM
+    began=$(date +%s)
+    while :; do
+        for mark in '|' '/' '-' '\'; do
+            took=$(($(date +%s) - began))
+            printf '\r\033[K  %s %s%d:%02d' "$mark" "$(bar "$1")" $((took / 60)) $((took % 60))
+            sleep 1
+        done
+    done
+}
+
+# Docker's build log numbers each app's steps, as in "[iptv-me 3/8]". No numbers, no bar.
+bar() {
+    [ -s "$1" ] || return 0
+    sed -n 's/^#[0-9]* \[\([^]]*[^0-9 ]\)  *\([0-9]*\)\/\([0-9]*\)\].*/\1 \2 \3/p' "$1" | awk '
+        { all[$1] = $3; if ($2 > at[$1]) at[$1] = $2 }
+        END {
+            for (app in all) { total += all[app]; here += at[app] - 1 }
+            if (!total) exit
+            full = int(here * 20 / total)
+            for (i = 1; i <= 20; i++) line = line (i <= full ? "#" : ".")
+            printf "[%s] ", line
+        }'
+}
+
+# Asks for the password before the moving line starts, which would hide the question.
+ask_password() { [ "$(id -u)" = 0 ] || sudo true || stop "The password is needed to go on."; }
 
 # The script itself can arrive on standard input, so answers come from the keyboard.
 yes_to() {
@@ -49,12 +97,14 @@ install_docker() {
     say "" "The apps run in Docker, a free program. It isn't on this computer yet."
     yes_to "Install Docker now? This can ask for this computer's password." || stop "Nothing was installed."
     get https://get.docker.com -o "$TMP/get-docker.sh" || stop "Docker's website can't be reached. Check the internet connection, and try again."
-    say "Installing Docker. This takes a few minutes."
+    ask_password
+    working "Installing Docker. This takes a few minutes."
     as_admin sh "$TMP/get-docker.sh" >"$TMP/docker.log" 2>&1 || {
+        finished
         tail -n 5 "$TMP/docker.log" >&2
         stop "Docker's installer doesn't work on this computer. See https://docs.docker.com/engine/install/ and then run this again."
     }
-    say "Docker is installed."
+    done_now
 }
 
 check_docker() {
@@ -152,6 +202,7 @@ start() {
     [ "$(setting VPN_DEVICE)" = /dev/net/tun ] || return 1
     set_vpn_device /dev/null
     if start_apps; then
+        finished
         say "This computer doesn't allow the built-in VPN, so it's off. Everything else works."
         return 0
     fi
@@ -172,6 +223,7 @@ build() {
     cp "$DIR/iptv-manager/one-install/compose.yml" "$DIR/compose.yml"
     cp "$DIR/iptv-manager/one-install/install.sh" "$DIR/update.sh"
     if ! compose build >"$DIR/build.log" 2>&1; then
+        finished
         tail -n 5 "$DIR/build.log" >&2
         for part in iptv-manager iptv-me compose.yml update.sh; do
             rm -rf "${DIR:?}/$part"
@@ -208,7 +260,7 @@ main() {
     OLD=$DIR/.old
     check_computer
     TMP=$(mktemp -d)
-    trap 'rm -rf "$TMP" "$NEW"' EXIT
+    trap 'finished; rm -rf "$TMP" "$NEW"' EXIT
     trap 'exit 1' INT TERM HUP
     first=yes
     [ ! -f "$DIR/compose.yml" ] || first=no
@@ -221,14 +273,15 @@ main() {
     mkdir -p "$DIR"
     first_settings
     allow_vpn
-    say "Getting the newest versions."
+    working "Getting the newest versions."
     download
+    done_now
     before="$(version "$DIR/iptv-manager/VERSION") $(version "$DIR/iptv-me/server/VERSION")"
     after="$(version "$NEW/iptv-manager/VERSION") $(version "$NEW/iptv-me/server/VERSION")"
     if [ "$before" = "$after" ]; then
-        say "You already have the newest versions. Checking that they run."
+        doing="You already have the newest versions. Checking that they run."
     else
-        say "Building the apps. This can take 2 to 10 minutes."
+        doing="Building the apps. This can take 2 to 10 minutes."
     fi
     if [ $first = no ] && somebody_watches; then
         yes_to "Somebody is watching TV. This can stop the picture for about a minute. Go on?" || {
@@ -236,12 +289,20 @@ main() {
         }
     fi
     # Also without a new version: this repairs an install that stopped halfway, and uses a changed .env.
+    [ "$DOCKER" = docker ] || ask_password
+    rm -f "$DIR/build.log"
+    working "$doing" "$DIR/build.log"
     build
+    done_now
+    [ "$DOCKER" = docker ] || ask_password
+    working "Starting the apps."
     start || {
+        finished
         tail -n 5 "$TMP/up.log" >&2
         stop "The apps could not start."
     }
     wait_for_apps
+    done_now
     # Old copies of these two apps only.
     $DOCKER image prune -f --filter "label=com.docker.compose.project=$(setting INSTALL_NAME | grep . || say iptv)" >/dev/null 2>&1 || true
 

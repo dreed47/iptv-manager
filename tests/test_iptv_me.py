@@ -393,6 +393,18 @@ class InstallTest(unittest.TestCase):
         env = "TZ=UTC\nVPN_DEVICE=/dev/null\n"
         self.assertEqual(self.run_part("allow_vpn", env), (0, "", env))
 
+    def test_the_bar_follows_the_build(self):
+        log = ("#8 [iptv-manager 1/7] FROM python\n#9 [iptv-me 1/6] FROM python\n#7 [iptv-me internal] load\n"
+               "#17 [iptv-manager 3/7] RUN apt-get\n#11 [iptv-me 6/6] COPY . .\n#12 [iptv-me 4/6] COPY a .\n")
+        code, said, _ = self.run_part(f"printf '%s' '{log}' >\"$DIR/b\"; bar \"$DIR/b\"", "")
+        self.assertEqual((code, said), (0, "[" + "#" * 10 + "." * 10 + "] "))
+
+    def test_an_unknown_build_log_or_none_gives_no_bar(self):
+        self.assertEqual(self.run_part('echo hello >"$DIR/b"; bar "$DIR/b"; bar "$DIR/none"; bar ""', "")[:2], (0, ""))
+
+    def test_a_log_file_gets_plain_lines(self):
+        self.assertEqual(self.run_part('working "Building."; done_now', "")[:2], (0, "Building.\n  Done.\n"))
+
     def test_a_missing_last_line_end_does_no_harm(self):
         self.assertEqual(self.run_part("set_vpn_device /dev/net/tun", "TZ=UTC\nA=b")[2],
                          "TZ=UTC\nA=b\nVPN_DEVICE=/dev/net/tun\n")
