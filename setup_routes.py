@@ -170,7 +170,7 @@ def people_page():
     if page := next_page():
         return RedirectResponse(page, status_code=303)
     if not iptv_me.needs_people():
-        return RedirectResponse("/setup/tv", status_code=303)
+        return RedirectResponse("/setup/popular", status_code=303)
     return HTMLResponse(templates.get_template("setup_people.html").render({}))
 
 
@@ -187,13 +187,43 @@ def add_people(people: Annotated[list[Watcher], Body(min_length=1, max_length=12
     return {"ok": not problem, "message": problem}
 
 
+@router.get("/setup/popular", response_class=HTMLResponse)
+def popular_page():
+    """The free TMDB key for the streaming rows. Only when IPTV Me came with this app and has no key."""
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    if not iptv_me.needs_key():
+        return RedirectResponse("/setup/tv", status_code=303)
+    return HTMLResponse(templates.get_template("setup_popular.html").render({}))
+
+
+class Key(BaseModel):
+    key: str = Field(max_length=500)
+
+
+@router.post("/setup/popular")
+def save_key(body: Key):
+    if not config.IPTV_ME_URL:
+        raise HTTPException(status_code=404)
+    problem = iptv_me.save_key(body.key)
+    return {"ok": not problem, "message": problem}
+
+
+def _set_up_iptv_me():
+    """On the last page, when all channels are picked."""
+    if iptv_me.connect():
+        with SessionLocal() as db:
+            numbers = [channel["GuideNumber"] for channel in hdhomerun_routes.load_channel_lineup(db)]
+        iptv_me.first_favorites(numbers)
+
+
 @router.get("/setup/tv", response_class=HTMLResponse)
 def tv_page(request: Request, background_tasks: BackgroundTasks, error: str = "", success: str = ""):
     if page := next_page():
         return RedirectResponse(page, status_code=303)
     host_header = request.headers.get("host")
     network_address.learn(host_header)
-    background_tasks.add_task(iptv_me.connect)
+    background_tasks.add_task(_set_up_iptv_me)
     return HTMLResponse(templates.get_template("setup_tv.html").render({
         "address": config.ADVERTISED_BASE_URL, "host": config.HDHR_ADVERTISE_HOST, "known": network_address.is_known(),
         "address_question": network_address.question(host_header), "address_page": "tv",

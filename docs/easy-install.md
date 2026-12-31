@@ -46,7 +46,8 @@ Each page leads to the next one.
 3. **What do you watch?** Tick what you like, and type your city for local channels. You can add any channel later, on the TV.
 4. **Try a channel.** If one plays here, your provider works. If one doesn't, try another.
 5. **Who watches TV?** Add a name for each person. Tick **Kids** for children.
-6. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
+6. **Show what's popular on Netflix and others?** This adds rows of popular titles to the TV. The page helps you get the free key they need. You can skip it and do it later.
+7. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
 
 ## Part 3: On the TV
 
@@ -93,7 +94,7 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 
 ## For later
 
-- **Rows of what's popular on Netflix and others:** get a free key from [themoviedb.org](https://www.themoviedb.org/settings/api). Add the line `TMDB_KEY=` followed by the key to `~/iptv/.env`, and run the update command.
+- **Rows of what's popular on Netflix and others:** if you skipped that page, open IPTV Me's settings page on your phone, choose **Playback**, and follow the steps under **Streaming rows**.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
 - **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.

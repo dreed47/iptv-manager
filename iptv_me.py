@@ -1,8 +1,10 @@
-"""Sets up IPTV Me when both apps were installed together: where this app is, and who watches.
+"""Sets up IPTV Me when both apps were installed together: where this app is, who watches, the first
+favorites and the key for the streaming rows.
 
 IPTV_ME_URL is set by one-install/compose.yml. Without it, nothing here does anything.
 """
 import logging
+from urllib.parse import quote
 
 import requests
 
@@ -13,6 +15,8 @@ from models import SessionLocal, get_app_config, set_app_config
 logger = logging.getLogger(__name__)
 NEW_PROFILE = "Me"
 GIVEN = "iptv_me_given_address"     # the address this app gave, so a later change can follow it
+FILLED = "iptv_me_first_favorites"  # set once, so a favorite somebody removes never comes back
+FIRST_FAVORITES = 12
 
 
 def tv_address() -> str:
@@ -75,6 +79,58 @@ def add_people(wanted: list[dict]) -> str:
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
         logger.warning("IPTV Me did not take the profiles: %s", exc)
         return "IPTV Me doesn't answer. Try again in a minute, or choose Skip and add people later."
+    return ""
+
+
+def first_favorites(numbers: list[str]) -> None:
+    """Once: the first channels picked in setup become the first adult's favorites, so Home on the TV isn't empty."""
+    if not numbers:
+        return
+    api = config.IPTV_ME_URL
+    try:
+        with SessionLocal() as db:
+            if get_app_config(db, FILLED):
+                return
+        person = next((p["id"] for p in _people() if not p["kids"]), None)
+        if person is None:
+            return
+        reply = requests.get(f"{api}/api/favorites", params={"person": person}, timeout=10)
+        reply.raise_for_status()
+        if not reply.json()["channels"]:
+            for number in numbers[:FIRST_FAVORITES]:
+                requests.put(f"{api}/api/channels/{quote(number, safe='')}", params={"person": person},
+                             json={"favorite": True}, timeout=10).raise_for_status()
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        logger.warning("IPTV Me did not take the first favorites: %s", exc)
+        return
+    with SessionLocal() as db:
+        set_app_config(db, FILLED, "1")
+
+
+def needs_key() -> bool:
+    """True when IPTV Me is here and has no TMDB key, so it can't show what's popular on the streaming services."""
+    if not config.IPTV_ME_URL:
+        return False
+    try:
+        reply = requests.get(f"{config.IPTV_ME_URL}/api/tmdb", timeout=10)
+        reply.raise_for_status()
+        return not reply.json()["set"]
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        logger.warning("IPTV Me did not say whether it has a TMDB key: %s", exc)
+        return False
+
+
+def save_key(key: str) -> str:
+    """Give IPTV Me the TMDB key, which tests it first. Returns what went wrong, in words for the page. Never log the key."""
+    try:
+        reply = requests.put(f"{config.IPTV_ME_URL}/api/tmdb", json={"key": key}, timeout=30)
+        if reply.status_code in (409, 422):
+            detail = reply.json().get("detail")
+            return detail if isinstance(detail, str) else "That doesn't look like an API key."
+        reply.raise_for_status()
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        logger.warning("IPTV Me did not take the TMDB key: %s", type(exc).__name__)
+        return "IPTV Me doesn't answer. Try again in a minute, or choose Skip and add the key later."
     return ""
 
 

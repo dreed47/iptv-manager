@@ -29,7 +29,7 @@
     <div class="problem" id="problem" role="alert" hidden></div>
     <div class="buttons">
       <button class="btn btn-success" id="save">Continue</button>
-      <a class="btn btn-outline" href="/setup/tv">Skip</a>
+      <a class="btn btn-outline" href="/setup/popular">Skip</a>
     </div>
   </form>
 </div>
@@ -65,7 +65,7 @@
     try {
       const reply = await fetch('/setup/people', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(people)});
       const answer = await reply.json();
-      if (answer.ok) return location.href = '/setup/tv';
+      if (answer.ok) return location.href = '/setup/popular';
       say(answer.message || "That didn't work. Try again.");
     } catch (error) {
       say("This app doesn't answer. Try again in a minute.");
