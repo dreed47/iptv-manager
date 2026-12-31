@@ -1,10 +1,12 @@
 """Simple view: a short menu for homes with one provider. It only hides pages. Nothing is
 deleted, and every page still opens at its own address."""
 from fastapi import APIRouter, Form
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import OperationalError
 
+import config
+import iptv_me
 from models import SessionLocal, get_app_config, set_app_config
 
 KEY = "simple_view"
@@ -14,6 +16,7 @@ MENU = (
     ("channels", "/channels", "📺", "Channels", "Channels"),
     ("library", "/library", "🎬", "Movies and series", "Movies"),
     ("provider", "/provider", "📡", "Provider", "Provider"),
+    ("more", "/more", "✨", "What else it can do", "More"),
 )
 _NEXT = ("/", "/providers", "/providers/new")
 
@@ -32,6 +35,16 @@ def is_on() -> bool:
 # Every page uses these templates, so each one can ask which view is on.
 templates = Jinja2Templates(directory="templates")
 templates.env.globals.update(simple_view=is_on, simple_menu=MENU)
+
+
+@router.get("/more", response_class=HTMLResponse)
+def more():
+    """What the full view adds, in plain words. The page is in both menus."""
+    together = bool(config.IPTV_ME_URL)
+    return HTMLResponse(templates.get_template("more.html").render(
+        friendly_name=config.HDHR_FRIENDLY_NAME, page_title="What else it can do", active_page="more",
+        address=config.ADVERTISED_BASE_URL, together=together,
+        iptv_me_page=iptv_me.page_address() if together else ""))
 
 
 @router.post("/view")

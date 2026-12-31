@@ -1,9 +1,11 @@
 """Simple view hides pages and jargon, and changes nothing else."""
 import asyncio
 import os
+import re
 import unittest
 from unittest import mock
 
+import config
 import models
 import provider_login
 import provider_setup
@@ -12,7 +14,7 @@ import xtream_server_routes as xtream
 from test_pages import PagesCase
 from test_setup import FORM, SetupCase, answer
 
-PAGES = ("/", "/channels", "/library", "/provider", "/providers", "/providers/2", "/hdhomerun", "/logos", "/tools")
+PAGES = ("/", "/channels", "/library", "/provider", "/providers", "/providers/2", "/hdhomerun", "/logos", "/tools", "/more")
 NEW = {"server": "http://provider.test", "username": "person", "password": "", "streams": "3"}
 
 
@@ -32,6 +34,34 @@ class NewInstall(SetupCase):
 
     def test_full_setup_link(self):
         self.assertIn('value="/providers/new"', self.page("/setup"))
+
+
+class More(PagesCase):
+    """The page that explains the extra features."""
+
+    def test_in_both_menus(self):
+        for simple in ("0", "1"):
+            self.client.post("/view", data={"simple": simple}, follow_redirects=False)
+            self.assertIn('<a href="/more" class="nav-item', self.page("/"))
+            self.assertIn('<a href="/more" class="nav-item active', self.page("/more"))
+
+    def test_every_button_opens_a_page(self):
+        links = set(re.findall(r'<a href="(/[^"#]*)[^"]*" class="btn', self.page("/more")))
+        self.assertLessEqual({"/providers", "/hdhomerun", "/logos", "/tools", "/epg/channel-map", "/setup/finish"}, links)
+        for link in links:
+            self.assertEqual(self.client.get(link).status_code, 200, link)
+        tools = self.page("/tools")
+        for card in re.findall(r'href="/tools#([^"]+)"', self.page("/more")):
+            self.assertIn(f'id="{card}"', tools)
+
+    def test_vpn_and_antenna_fit_the_install(self):
+        alone = self.page("/more")
+        self.assertIn("/tools#vpnToolsTitle", alone)
+        self.assertNotIn("Open IPTV Me<", alone)
+        with mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me.test"):
+            together = self.page("/more")
+        self.assertNotIn("/tools#vpnToolsTitle", together)
+        self.assertIn("Open IPTV Me<", together)
 
 
 class SimpleCase(PagesCase):

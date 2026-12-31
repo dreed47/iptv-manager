@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% macro feature(name, href="", button="", outside=false) %}
+<section class="feature">
+  <h3>{{ name }}</h3>
+  {{ caller() }}
+  {% if href %}<a href="{{ href }}" class="btn btn-outline btn-sm"{% if outside %} target="_blank" rel="noopener"{% endif %}>{{ button }}</a>{% endif %}
+</section>
+{% endmacro %}
+{% set guide = "https://github.com/dreed47/iptv-manager/blob/master/docs/DEPLOYMENT.md" %}
+
+{% block content %}
+<style>
+  .feature { padding: 16px 0; border-top: 1px solid var(--border); max-width: 46em; }
+  .feature:first-of-type { border-top: 0; padding-top: 4px; }
+  .feature:last-of-type { padding-bottom: 0; }
+  .card-title { font-size: 1.2rem; }
+  .feature h3 { font-size: 1rem; margin: 0 0 6px; }
+  .feature p { margin: 0 0 10px; line-height: 1.55; }
+  .feature p:last-child { margin-bottom: 0; }
+  .feature code { overflow-wrap: anywhere; }
+</style>
+<div class="page-header">
+  <h1>What else it can do</h1>
+</div>
+
+<div class="card">
+  <p style="margin: 0; line-height: 1.55;"><strong>You don't need any of this to watch TV.</strong> Most homes can skip this page. Each part says who it's for, and opening a page changes nothing until you save.{% if simple_view() %} Some of these pages aren't in your short menu. To get back, use the menu as always.{% endif %}</p>
+</div>
+
+<div class="card">
+  <h2 class="card-title">More to watch</h2>
+  {% call feature("More than one provider", "/providers", "Open IPTV Providers") %}
+  <p><strong>For you if</strong> you pay for a second account or a second service. Channels from each can be in your list. Two accounts with the same service let more TVs play at once: a free account is picked for you.</p>
+  {% endcall %}
+  {% call feature("Free channels from an antenna", iptv_me_page, "Open IPTV Me", true) %}
+  <p><strong>For you if</strong> you have a TV antenna and an HDHomeRun, a small box that puts the antenna on your home network. Local channels then play in the IPTV Me app without using your provider. Set it up in IPTV Me, not here: open its settings page, choose <strong>Sources</strong>, and type the box's address under <strong>Antenna</strong>.</p>
+  {% endcall %}
+</div>
+
+<div class="card">
+  <h2 class="card-title">Other apps</h2>
+  {% call feature("Plex, Jellyfin and Emby", "/setup/tv", "Show the steps") %}
+  <p><strong>For you if</strong> you already use one of them. Your channels and TV guide appear in its Live TV section. Add a tuner with the address <code>{{ address }}</code>.</p>
+  {% endcall %}
+  {% call feature("Other IPTV apps", "/providers", "Open IPTV Providers") %}
+  <p><strong>For you if</strong> someone prefers an app such as TiviMate. It signs in to IPTV Manager instead of your provider, so it never gets your provider's password. The address is on the provider's card, and the proxy username and password are on the provider's page.</p>
+  {% endcall %}
+</div>
+
+<div class="card">
+  <h2 class="card-title">Tidy up your channels</h2>
+  {% call feature("Remove or renumber channels", "/hdhomerun", "Open HDHomeRun") %}
+  <p><strong>For you if</strong> the list has channels you never watch, or you want other numbers. This is the list that your TV app and Plex or Jellyfin use, so a change here shows up in all of them.</p>
+  {% endcall %}
+  {% call feature("Channel pictures", "/logos", "Open Logos") %}
+  <p><strong>For you if</strong> a channel has the wrong picture, or none. Add your own.</p>
+  {% endcall %}
+  {% call feature("Fix the TV guide", "/epg/channel-map", "Open guide matches") %}
+  <p><strong>For you if</strong> a channel shows no listings, or those of another channel. The page shows which listings each channel uses.</p>
+  {% endcall %}
+</div>
+
+<div class="card">
+  <h2 class="card-title">For experts</h2>
+  {% call feature("VPN", "" if together else "/tools#vpnToolsTitle", "Open VPN settings") %}
+  <p><strong>For you if</strong> your internet company slows down or blocks your provider. Only the traffic to your provider goes through the VPN. You need an account with a VPN service that gives you an OpenVPN file.</p>
+  <p>{% if together %}It doesn't work in this kind of install, where IPTV Manager and IPTV Me were set up together. That install leaves out the extra rights a VPN needs.{% else %}It also needs extra rights that a new install doesn't have. <a href="{{ guide }}#openvpn" target="_blank" rel="noopener">See how to add them</a>.{% endif %}</p>
+  {% endcall %}
+  {% call feature("Home Assistant", "/tools#mqttToolsTitle", "Open MQTT settings") %}
+  <p><strong>For you if</strong> you run Home Assistant with MQTT. It then shows what is playing, for example on a dashboard.</p>
+  {% endcall %}
+  {% call feature("Find out why something doesn't play", "/tools", "Open Tools") %}
+  <p><strong>For you if</strong> a channel stops or won't start. The Stream Tester checks one channel, and the Log Viewer shows what went wrong.</p>
+  {% endcall %}
+</div>
+
+<div class="card">
+  <h2 class="card-title">Your setup</h2>
+  <p style="margin: 0 0 12px;">See every setup step, and change one.</p>
+  <a href="/setup/finish" class="btn btn-outline">Open Setup</a>
+</div>
+{% endblock %}

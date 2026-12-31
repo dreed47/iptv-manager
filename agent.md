@@ -164,8 +164,8 @@ If the container can't start because of `/dev/net/tun`, see the OpenVPN section 
 
 The page then goes on by itself to picking channels, which is step 4.
 
-A new install shows Simple view: a short menu with **Home**, **Channels**, **Movies and series**, and
-**Provider**. **Show everything** on **Home** brings back every page and setting. Pages named later in
+A new install shows Simple view: a short menu with **Home**, **Channels**, **Movies and series**,
+**Provider**, and **What else it can do**, which explains the extra features. **Show everything** on **Home** brings back every page and setting. Pages named later in
 this guide open by address in both views. When you tell the user where to click, use Simple view's
 names, and don't send them to the full view for something that is in the short menu.
 

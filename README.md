@@ -85,7 +85,7 @@ The app has no sign-in. Keep it on your home network, and don't open it to the i
 
 ### After the setup
 
-You start in **Simple view**, a short menu with four pages:
+You start in **Simple view**, a short menu with five pages:
 
 | Page | What it's for |
 | --- | --- |
@@ -93,6 +93,7 @@ You start in **Simple view**, a short menu with four pages:
 | **Channels** | Play your channels in the browser, and pick more of them |
 | **Movies and series** | Search what your provider has, and pick titles for your library |
 | **Provider** | See if your account works, and change the login |
+| **What else it can do** | The extra features, such as an antenna, a second provider, Plex, Jellyfin or a VPN, and who each one is for. Most homes can skip them. |
 
 **Show everything** on **Home** brings back all pages and settings. You need it to remove or renumber channels (**HDHomeRun**), change logos, add a second provider or use a VPN. **Use Simple view** takes you back. Switching never deletes anything.
 
@@ -111,9 +112,10 @@ You start in **Simple view**, a short menu with four pages:
 ## Features
 
 - **Web UI** — Add, edit, and manage your IPTV configuration from a browser. Stat cards on the dashboard link directly to their settings pages.
-- **Simple view** — A short menu (Home, Channels, Movies and series, Provider) in plain words, for one provider and the IPTV Me TV app. New installs start with it. Older installs keep the full view. Switch either way with **Show everything** and **Use Simple view** in the sidebar, or on the Home and Tools pages. The switch only changes what you see: nothing is deleted or turned off.
+- **Simple view** — A short menu (Home, Channels, Movies and series, Provider, What else it can do) in plain words, for one provider and the IPTV Me TV app. New installs start with it. Older installs keep the full view. Switch either way with **Show everything** and **Use Simple view** in the sidebar, or on the Home and Tools pages. The switch only changes what you see: nothing is deleted or turned off.
 - **Pick channels** — Tick News, Sports, Kids and so on, type your city for local stations, and the app finds the best copy of each channel in your provider's list. It only adds: channels and numbers you already have stay. For the United States. It is part of the first setup, and Simple view links to it from Home and Channels.
 - **Setup steps** — A bar at the top of the first setup shows what is done. Go back to any step, skip what you don't need, and open it all again later. Each step says what it changes on your TV. Doing a step again only adds or shows things: it never removes channels, people or teams, and it leaves the VPN, Plex, Jellyfin and extra provider accounts alone.
+- **What else it can do** — One page explains each extra feature in a few plain sentences, says who it's for, and opens it. It is in both menus, and the first setup ends with a link to it.
 - **Try a channel, then connect your TV** — Two steps of the first setup. One plays a channel you added in the browser, so you know that your provider works before you touch the TV. The other shows the exact address to use and the steps for IPTV Me, Plex, Jellyfin or Emby. Simple view links to it from Home.
 - **Dark Mode** — Toggle between light and dark themes from the sidebar; preference persists across sessions.
 - **M3U Playlist Fetching** — Download playlists from Xtream Codes or direct M3U URLs.
@@ -311,8 +313,8 @@ The app asks GitHub for the newest version at most every few hours, only when th
 | `channel_picker.py`, `templates/setup_channels.html` | Pick channels: finds well-known US channels and local stations by kind (`/setup/channels`) |
 | `streaming/browser_ts.py`, `templates/setup_try.html` | Try a channel: plays an added channel in the browser, with the sound converted for it (`/setup/try`) |
 | `templates/setup_tv.html` | Connect your TV: the address and the steps for IPTV Me, Plex, Jellyfin and Emby (`/setup/tv`) |
-| `simple_view.py`, `provider_page.py` | Simple view: the switch, its menu, and its Home and Provider pages |
-| `templates/simple_home.html`, `templates/provider.html` | Simple view pages |
+| `simple_view.py`, `provider_page.py` | Simple view: the switch, its menu, its Home and Provider pages, and What else it can do |
+| `templates/simple_home.html`, `templates/provider.html`, `templates/more.html` | Simple view pages |
 | `templates/setup_provider.html`, `templates/setup_progress.html` | First-time setup pages |
 | `templates/dashboard.html` | Dashboard with stat cards, active streams, quick actions |
 | `templates/providers.html` | Provider list page |

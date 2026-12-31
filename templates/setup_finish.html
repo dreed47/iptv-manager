@@ -30,7 +30,8 @@
         <a href="{{ step.href }}" aria-label="{{ word }}: {{ step.name }}">{{ word }}</a></li>
       {% endfor %}
     </ul>
-    <p style="margin-top: 18px;">To come back here, choose <strong>Setup</strong> on the Home page.</p>
+    <p style="margin-top: 18px;">To come back here, choose {% if simple_view() %}<strong>Open Setup</strong> on the Home page{% else %}<strong>What else it can do</strong> in the menu, and then <strong>Open Setup</strong>{% endif %}.</p>
+    <p><strong>Want more?</strong> It also works with an antenna, a second provider, Plex or Jellyfin, a VPN and more. You don't need any of it to watch TV. <a href="/more" style="color: var(--primary);">See what else it can do</a></p>
     {{ controls.links(back, "", next, "Go to Home") }}
   </div>
 {% endblock %}

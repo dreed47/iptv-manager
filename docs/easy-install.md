@@ -97,6 +97,7 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 ## For later
 
 - **Rows of what's popular on Netflix and others:** if you skipped that page, choose **Home** > **Open Setup** > **Streaming**.
+- **An antenna, a second provider, Plex or Jellyfin:** choose **What else it can do** in IPTV Manager's menu. It explains each one and who it's for. You don't need any of them to watch TV.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
 - **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.

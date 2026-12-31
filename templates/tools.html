@@ -15,6 +15,12 @@
   {% include "_view_switch.html" %}
 </div>
 
+<div class="card">
+  <div class="card-title">What else it can do</div>
+  <p class="text-muted text-sm mb-12">Explains each extra feature in plain words, and who it's for.</p>
+  <a href="/more" class="btn btn-outline">See the features</a>
+</div>
+
 <!-- Stream Tester -->
 <div class="card">
   <div class="card-title">Stream Tester</div>
@@ -301,6 +307,12 @@
         if (chevron) chevron.textContent = '▼';
       }
     });
+    // A link to one card opens it.
+    var wanted = { '#mqttToolsTitle': 'mqttTools', '#vpnToolsTitle': 'vpnTools' }[location.hash];
+    if (wanted && document.getElementById(wanted + 'Body').style.display === 'none') {
+      toggleCard(wanted + 'Title', wanted + 'Body', wanted + 'Chevron');
+      document.getElementById(wanted + 'Title').scrollIntoView();
+    }
 
     // MQTT status
     fetch('/mqtt/status').then(function(r) { return r.json(); }).then(function(data) {

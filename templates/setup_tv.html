@@ -91,7 +91,7 @@
   </details>
   {% endif %}
   <form class="card" method="post" action="/setup/tv">
-    <p>{% if done %}Your TV is connected.{% else %}Done on the TV? Choose <strong>Next</strong>. Not now? Choose <strong>Skip</strong>, and come back later with <strong>Setup</strong> on the Home page.{% endif %}</p>
+    <p>{% if done %}Your TV is connected.{% else %}Done on the TV? Choose <strong>Next</strong>. Not now? Choose <strong>Skip</strong>, and come back later with {% if simple_view() %}<strong>Connect a TV</strong> on the Home page{% else %}<strong>What else it can do</strong> &gt; <strong>Open Setup</strong> in the menu{% endif %}.{% endif %}</p>
     {{ controls.buttons(back, "" if done else next) }}
   </form>
 {% endblock %}
