@@ -2,6 +2,11 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.6
+
+- Live TV no longer freezes for a moment while IPTV Manager reads your provider's list or builds the guide.
+- Leaving a channel that has stopped sending no longer holds up the other TVs. The next channel starts sooner.
+
 ## 0.5
 
 - Installed with the one command? IPTV Me's main page can now update both apps. To get the button, run the install command one more time. It can ask for that computer's password.
