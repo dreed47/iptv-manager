@@ -161,6 +161,7 @@ Optional. When set, enables webhook-driven stream release so Plex can signal the
 |-----|---------|--------|
 | `ALLOW_FULL_M3U_DOWNLOAD` | `1` | `0` = disable the Fetch M3U button in UI (prevents accidental re-fetches or provider rate-limit hits) |
 | `UPDATE_CHECK` | `on` | `off` = never ask GitHub for a newer release |
+| `UPDATE_BUTTON` | `on` | One-command install only. `off` = no **Update now** button on IPTV Me's page. Run `sh ~/iptv/update.sh` after a change |
 | `HEALTH_CHECK_TVG_ID` | _(disabled)_ | Channel TVG-ID used by `GET /api/health` for automated monitoring (Uptime Kuma, Home Assistant) |
 
 ---

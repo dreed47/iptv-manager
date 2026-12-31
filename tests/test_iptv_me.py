@@ -409,6 +409,63 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.run_part("set_vpn_device /dev/net/tun", "TZ=UTC\nA=b")[2],
                          "TZ=UTC\nA=b\nVPN_DEVICE=/dev/net/tun\n")
 
+    # An install with version 1 running and version 2 downloaded. curl and docker are stand-ins.
+    TWO = """DOCKER=docker; docker() { echo "docker $*" >>"$DIR/did"; }
+        NEW=$DIR/.new; OLD=$DIR/.old; PARTS="iptv-manager iptv-me compose.yml update.sh"
+        first=no; before="1 1"; after="2 2"; IPTV_TRIES=1; mkdir -p "$ASK" "$SAID"
+        for v in "$DIR 1" "$NEW 2"; do
+            to=${v% *}; mkdir -p "$to/iptv-manager/one-install" "$to/iptv-me/server"
+            echo "${v#* }" | tee "$to/iptv-manager/one-install/compose.yml" "$to/iptv-manager/one-install/install.sh" >"$to/iptv-me/server/VERSION"
+        done
+        echo 1 >"$DIR/compose.yml"; echo 1 >"$DIR/update.sh"
+        shows() { (cd "$DIR"; cat compose.yml update.sh iptv-me/server/VERSION; ls -d .old 2>/dev/null) | tr '\\n' ' '; }
+    """
+
+    def test_a_version_that_cant_be_built_leaves_the_old_one(self):
+        code, said, _ = self.run_part(self.TWO + '(build) 2>/dev/null || shows', "TZ=UTC\n", refuses="TZ")
+        self.assertEqual((code, said), (0, "1 1 1 "))
+
+    def test_a_version_that_doesnt_answer_makes_way_for_the_old_one(self):
+        part = self.TWO + """build; shows; curl() { return 7; }
+            (not_working "It failed.") 2>&1 || shows; cat "$DIR/did" """
+        code, said, _ = self.run_part(part, "TZ=UTC\n")
+        self.assertEqual(code, 0)
+        self.assertTrue(said.startswith("2 2 2 .old "), said)
+        self.assertIn("the old one doesn't answer", said)
+        self.assertIn("1 1 1 docker", said)
+        self.assertIn("docker image tag iptv-iptv-me:latest iptv-iptv-me:before\n", said)
+        self.assertIn("docker image tag iptv-iptv-me:before iptv-iptv-me:latest\n", said)
+        said = self.run_part(part.replace("return 7", "return 0"), "TZ=UTC\n")[1]
+        self.assertIn("you have the old one again", said)
+
+    def test_a_first_install_has_nothing_to_go_back_to(self):
+        said = self.run_part(self.TWO + 'first=yes; (not_working "It failed.") 2>&1 || shows', "TZ=UTC\n")[1]
+        self.assertEqual(said, "\nIt failed.\n1 1 1 ")
+
+    def test_a_second_run_leaves_the_running_one_alone(self):
+        part = """check_computer() { :; }; mkdir "$DIR/.new"; exec 8>"$DIR/.lock"; flock -n 8
+            (main) 2>&1 || ls -d "$DIR/.new" """
+        code, said, _ = self.run_part(part, "TZ=UTC\n")
+        self.assertEqual(code, 0, said)
+        self.assertIn("An update is running already.", said)
+
+    def test_the_button_says_how_it_went(self):
+        ask = 'mkdir -p "$ASK/now" "$SAID"; BUTTON=yes; pressed; ls "$ASK"; cat "$SAID/state"; '
+        self.assertEqual(self.run_part(ask + '(stop "No internet.") 2>/dev/null || cat "$SAID/state"', "")[1],
+                         "working\nfailed\nNo internet.\n")
+        self.assertEqual(self.run_part(ask + 'unanswered; cat "$SAID/state"', "")[1],
+                         "working\nfailed\nThe update stopped halfway.\n")
+        self.assertEqual(self.run_part(ask + 'BUTTON=; tell failed no; cat "$SAID/state"', "")[1], "working\nworking\n")
+
+    def test_the_page_can_only_ask(self):
+        with open(os.path.join(ROOT, "one-install", "compose.yml")) as f:
+            both = f.read()
+        self.assertIn("./button/said:/app/button/said:ro\n", both)
+        said = self.run_part('button_units u "User=me"; cat "$DIR/u.service" "$DIR/u.path"', "")[1]
+        self.assertRegex(said, r"\nExecStart=/bin/sh /\S+/update\.sh --button\n")
+        self.assertRegex(said, r"\nPathExists=/\S+/button/ask/now\n")
+        self.assertIn("\nUser=me\n", said)
+
 
 if __name__ == "__main__":
     unittest.main()

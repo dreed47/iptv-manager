@@ -63,10 +63,14 @@ services:
       TMDB_KEY: ${TMDB_KEY:-}
       UPDATE_CHECK: ${UPDATE_CHECK:-on}
       UPDATE_COMMAND: ${UPDATE_COMMAND:-sh ~/iptv/update.sh}
+      UPDATE_BUTTON: /app/button
     ports:
       - "${ME_PORT:-5110}:5110"
     volumes:
       - ./data/iptv-me:/app/data
+      # Update now on the page: it can ask for an update, and read how that went. install.sh does the rest.
+      - ./button/ask:/app/button/ask
+      - ./button/said:/app/button/said:ro
     deploy:
       resources:
         limits:

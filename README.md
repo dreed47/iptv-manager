@@ -267,9 +267,9 @@ Replace a channel picture without changing the stream address.
 
 ## Updates
 
-The dashboard shows **Update available** when a new version is published, with what changed. To update, run its command when nobody is watching.
+The dashboard shows **Update available** when a new version is published, with what changed. Update when nobody is watching.
 
-If you installed with one command, this updates both apps:
+If you installed with one command, choose **Update now** on IPTV Me's page, the one with the big buttons. It updates both apps. This command does the same:
 
 ```sh
 sh ~/iptv/update.sh
@@ -281,7 +281,7 @@ If you set it up another way, run this in the `iptv-manager` folder:
 ./update.sh
 ```
 
-Your settings stay. If the new version can't be built, the running one stays up. Nothing updates by itself.
+Your settings stay. If the new version can't be built, the running one stays up. The one-command install also goes back to the old version when the new one doesn't answer. Nothing updates by itself.
 
 The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and run the update command. See [CHANGELOG.md](CHANGELOG.md) for all versions.
 

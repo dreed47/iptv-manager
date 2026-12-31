@@ -73,13 +73,23 @@ To put IPTV Me on another TV, do part 3 there. To see the addresses again, open 
 
 ## Get new versions
 
-Nothing updates by itself. Both apps tell you when a new version is ready. When nobody is watching, open **Terminal** on the computer and run this:
+Nothing updates by itself. Both apps tell you when a new version is ready. When nobody is watching:
+
+1. On a phone or a computer at home, open IPTV Me's page, the one with the big buttons.
+
+2. Choose **Update now**. It updates both apps, and takes 2 to 10 minutes. The page tells you when it's done.
+
+It keeps your settings, channels and favorites. If the new version doesn't work on your computer, the old one comes back.
+
+No button? Open **Terminal** on the computer and run this. It also adds the button when your computer supports it:
 
 ```sh
-sh ~/iptv/update.sh
+curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-install/install.sh | sh
 ```
 
-It keeps your settings, channels and favorites. If the new version can't be built, the old one keeps running. On the TV, IPTV Me offers its own update on Home.
+Anyone on your home network can press the button. All it can do is install the newest published version. To remove it, add the line `UPDATE_BUTTON=off` to `~/iptv/.env`, and run `sh ~/iptv/update.sh`.
+
+On the TV, IPTV Me offers its own update on Home.
 
 ## If something doesn't work
 
@@ -103,7 +113,7 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 - **Movies and series in Jellyfin:** the files for Jellyfin are in `~/iptv/data/iptv-manager/library`.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
-- **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.
+- **Remove it:** in Terminal, run `sudo systemctl disable --now iptv-update.path` and `sudo rm /etc/systemd/system/iptv-update.*`, which remove the update button. If they say that it doesn't exist, go on. Then run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.
 
 ### VPN
 

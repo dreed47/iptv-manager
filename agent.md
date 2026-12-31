@@ -85,7 +85,9 @@ curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-ins
 It asks questions in the terminal, and Docker's installer may need the user's password. If you can't
 show the user a terminal, get a yes for Docker, install it yourself first, and then put
 `IPTV_YES=1` before `sh`. That answers yes to every question. The settings are in `~/iptv/.env`, and
-`sh ~/iptv/update.sh` applies a change. It ends with the address, which is `$BASE`. Send the user
+`sh ~/iptv/update.sh` applies a change. The installer also adds the systemd units
+`iptv-update.path` and `iptv-update.service`, which run that script when somebody chooses **Update now** on
+IPTV Me's page. They need the user's password once; `UPDATE_BUTTON=off` in `.env` leaves them out. It ends with the address, which is `$BASE`. Send the user
 there: the pages do the provider, the channels, the profiles and the TV. Then have the user play one
 channel on the TV. The guide for people is [docs/easy-install.md](docs/easy-install.md).
 
@@ -325,7 +327,7 @@ Tell the user, in a few lines:
 - how many channels they have, which are missing, and which have no guide
 - how many people can watch at once
 - how to add channels: **Channels**, then **Pick channels**. To remove or renumber them: `$BASE/hdhomerun`, or ask an agent
-- how to update: the Home page says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app.
+- how to update: the Home page says when a new version is ready. Run `./update.sh` in the folder when nobody is watching. It restarts the app. After the one-command install, **Update now** on IPTV Me's page updates both apps
 
 If they want IPTV Me, continue with its `agent.md`.
 

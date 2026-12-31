@@ -5,6 +5,10 @@
 #
 # Everything goes in one folder, ~/iptv. To update later: sh ~/iptv/update.sh
 # An update replaces the apps' code. It never touches data/ (logins, channels, favorites) or .env.
+# If the new version can't be built or doesn't answer, the old one comes back.
+#
+# Update now on IPTV Me's page runs this same file with --button, without a person at the keyboard.
+# See "The button" below.
 
 set -eu
 
@@ -13,9 +17,11 @@ MANAGER=https://github.com/dreed47/iptv-manager
 ME=https://github.com/dreed47/iptv-me
 DOCKER=docker
 SPACE_MB=4000
+BUTTON=
+[ "${1:-}" != --button ] || BUTTON=yes
 
 say() { printf '%s\n' "$@"; }
-stop() { finished; printf '\n%s\n' "$1" >&2; exit 1; }
+stop() { finished; printf '\n%s\n' "$1" >&2; tell failed "$1"; exit 1; }
 
 # working <what is happening> [build log]: says it, and keeps a short line moving below it until
 # `finished`, so a long wait doesn't look stuck. Without a screen, such as in a log file, nothing moves.
@@ -67,7 +73,7 @@ ask_password() { [ "$(id -u)" = 0 ] || sudo true || stop "The password is needed
 
 # The script itself can arrive on standard input, so answers come from the keyboard.
 yes_to() {
-    [ "${IPTV_YES:-}" = 1 ] && return 0
+    [ "${IPTV_YES:-}$BUTTON" = "" ] || return 0
     printf '%s [y/n] ' "$1"
     { read -r answer </dev/tty; } 2>/dev/null || stop "This needs a person at the keyboard to answer."
     case $answer in [Yy]*) return 0 ;; *) return 1 ;; esac
@@ -94,6 +100,7 @@ check_computer() {
 }
 
 install_docker() {
+    [ -z "$BUTTON" ] || stop "Docker can't be found on the computer that hosts the apps."
     say "" "The apps run in Docker, a free program. It isn't on this computer yet."
     yes_to "Install Docker now? This can ask for this computer's password." || stop "Nothing was installed."
     get https://get.docker.com -o "$TMP/get-docker.sh" || stop "Docker's website can't be reached. Check the internet connection, and try again."
@@ -212,11 +219,38 @@ start() {
 
 compose() { (cd "$DIR" && $DOCKER compose "$@"); }
 
+install_name() { setting INSTALL_NAME | grep . || say iptv; }
+
+# image <from> <to>: gives both apps' images a second name. "before" is the version that ran until now.
+image() {
+    for app in iptv-manager iptv-me; do
+        $DOCKER image tag "$(install_name)-$app:$1" "$(install_name)-$app:$2" >/dev/null 2>&1 || true
+    done
+}
+forget_before() {
+    rm -rf "$OLD"
+    for app in iptv-manager iptv-me; do
+        $DOCKER image rm "$(install_name)-$app:before" >/dev/null 2>&1 || true
+    done
+}
+
+# Brings back the old code and images. The parts that are not in .old never moved.
+put_back() {
+    for part in $PARTS; do
+        [ -e "$OLD/$part" ] || continue
+        rm -rf "${DIR:?}/$part"
+        mv "$OLD/$part" "$DIR/"
+    done
+    image before latest
+    forget_before
+}
+
 # The new code goes in, and the old code comes back when it can't be built. The running copy stays up until then.
 build() {
-    rm -rf "$OLD"
+    forget_before
+    image latest before
     mkdir "$OLD"
-    for part in iptv-manager iptv-me compose.yml update.sh; do
+    for part in $PARTS; do
         [ ! -e "$DIR/$part" ] || mv "$DIR/$part" "$OLD/"
     done
     mv "$NEW/iptv-manager" "$NEW/iptv-me" "$DIR/"
@@ -225,14 +259,10 @@ build() {
     if ! compose build >"$DIR/build.log" 2>&1; then
         finished
         tail -n 5 "$DIR/build.log" >&2
-        for part in iptv-manager iptv-me compose.yml update.sh; do
-            rm -rf "${DIR:?}/$part"
-            [ ! -e "$OLD/$part" ] || mv "$OLD/$part" "$DIR/"
-        done
-        rm -rf "$OLD"
+        for part in $PARTS; do rm -rf "${DIR:?}/$part"; done
+        put_back
         stop "The apps could not be built, so nothing has changed. The full report is in $DIR/build.log."
     fi
-    rm -rf "$OLD"
 }
 
 wait_for_apps() {
@@ -240,13 +270,117 @@ wait_for_apps() {
     until curl -fs -o /dev/null --max-time 5 "http://127.0.0.1:$(setting MANAGER_PORT)/" &&
           curl -fs -o /dev/null --max-time 5 "http://127.0.0.1:$(setting ME_PORT)/health"; do
         tries=$((tries + 1))
-        [ $tries -lt 60 ] || stop "The apps are installed but don't answer. Restart this computer, and wait 2 minutes. If they still don't answer, run this again."
+        [ $tries -lt "${IPTV_TRIES:-60}" ] || return 1
         sleep 2
     done
 }
 
+# not_working <what to say when there is no old version to go back to>
+not_working() {
+    finished
+    [ $first = no ] && [ "$before" != "$after" ] || stop "$1"
+    say "The new version doesn't work on this computer."
+    working "Going back to the version you had."
+    put_back
+    start && wait_for_apps ||
+        stop "The new version doesn't work on this computer, and the old one doesn't answer. Restart the computer, and wait 2 minutes."
+    stop "The new version doesn't work on this computer, so you have the old one again. Your settings are the same."
+}
+
 somebody_watches() {
     curl -fs --max-time 5 "http://127.0.0.1:$(setting MANAGER_PORT)/api/active_streams" 2>/dev/null | grep -q '"session_id"'
+}
+
+# --- The button ---
+#
+# IPTV Me's page can't update anything itself: it runs in a container without any rights on this computer.
+# Its button makes an empty file, button/ask/now. systemd on this computer sees that file and runs this script.
+# Nothing ever reads what is in the file, so the page can only ask for the newest published version.
+# The answer goes in button/said/state, which the page can read but not change: one word, and a line for people.
+
+ASK=$DIR/button/ask
+SAID=$DIR/button/said
+
+answer() { printf '%s\n' "$@" >"$SAID/.state" && mv "$SAID/.state" "$SAID/state"; }
+tell() { [ -z "$BUTTON" ] || answer "$@" 2>/dev/null || true; }
+
+pressed() {
+    tell working                # first, so the page never sees a moment without either
+    rm -rf "$ASK/now"
+}
+
+# Says when the script ends without an answer, such as at a restart of the computer.
+unanswered() { [ "$(sed -n 1p "$SAID/state" 2>/dev/null)" != working ] || tell failed "The update stopped halfway."; }
+
+button_units() {
+    cat >"$TMP/$1.service" <<END
+[Unit]
+Description=Update IPTV Manager and IPTV Me
+
+[Service]
+Type=oneshot
+$2
+Environment=IPTV_DIR=$DIR
+ExecStart=/bin/sh $DIR/update.sh --button
+NoNewPrivileges=yes
+TimeoutStartSec=3600
+END
+    cat >"$TMP/$1.path" <<END
+[Unit]
+Description=Wait for Update now on the page of IPTV Me
+
+[Path]
+PathExists=$ASK/now
+
+[Install]
+WantedBy=multi-user.target
+END
+}
+
+same_units() {
+    cmp -s "$TMP/$1.service" "$UNITS/$1.service" && cmp -s "$TMP/$1.path" "$UNITS/$1.path" &&
+        systemctl is-active --quiet "$1.path"
+}
+
+# Without systemd, or with a folder name that its files can't hold, there is no button. The command still works.
+add_button() {
+    UNITS=/etc/systemd/system
+    unit=$(install_name)-update
+    person=$(id -un)
+    if [ "$(setting UPDATE_BUTTON)" = off ]; then
+        rm -f "$SAID/state" || true
+        [ ! -e "$UNITS/$unit.path" ] || as_admin systemctl disable --now "$unit.path" >/dev/null 2>&1 || true
+        return 0
+    fi
+    [ -d /run/systemd/system ] || return 0
+    case $DIR$person in *[!A-Za-z0-9/._-]*) return 0 ;; esac
+    rights="User=$person"
+    if [ "$(id -u)" != 0 ]; then
+        # Who may use Docker without the password. That group is given to the update only, not to the person.
+        group=$(stat -Lc %G /var/run/docker.sock 2>/dev/null) || group=root
+        if [ "$group" != root ]; then
+            rights="$rights
+SupplementaryGroups=$group"
+        elif [ "$DOCKER" != docker ]; then
+            return 0
+        fi
+    fi
+    button_units "$unit" "$rights"
+    if ! same_units "$unit" || [ ! -w "$ASK" ] || [ ! -w "$SAID" ]; then
+        say "Adding the Update now button to IPTV Me's page. This can ask for this computer's password."
+        as_admin sh -c 'set -e
+            chown "$1" "$2" "$3"
+            install -m 644 "$4.service" "$4.path" "$5"
+            systemctl daemon-reload
+            systemctl enable "$6.path"
+            systemctl restart "$6.path"' sh "$(id -u):$(id -g)" "$ASK" "$SAID" "$TMP/$unit" "$UNITS" "$unit" >/dev/null 2>"$TMP/button.log" || {
+            tail -n 3 "$TMP/button.log" >&2
+            say "The button could not be added. To update, run: sh $SHOWN/update.sh"
+            return 0
+        }
+        say "  Done."
+    fi
+    answer ready
 }
 
 home_address() {
@@ -258,24 +392,42 @@ main() {
     case $DIR in "$HOME"/*) SHOWN="~${DIR#"$HOME"}" ;; *) SHOWN=$DIR ;; esac
     NEW=$DIR/.new
     OLD=$DIR/.old
+    PARTS="iptv-manager iptv-me compose.yml update.sh"
+    [ -z "$BUTTON" ] || pressed
     check_computer
     TMP=$(mktemp -d)
-    trap 'finished; rm -rf "$TMP" "$NEW"' EXIT
+    trap 'finished; unanswered; rm -rf "$TMP" ${NEW:+"$NEW"}' EXIT
     trap 'exit 1' INT TERM HUP
+    mkdir -p "$DIR"
+    if [ -z "${IPTV_HANDED:-}" ] && command -v flock >/dev/null; then
+        exec 9>"$DIR/.lock"
+        flock -n 9 || {
+            NEW=                                    # the other run still needs its download
+            stop "An update is running already. Wait until it's done."
+        }
+    fi
     first=yes
-    [ ! -f "$DIR/compose.yml" ] || first=no
+    [ ! -f "$DIR/compose.yml" ] && [ ! -f "$OLD/compose.yml" ] || first=no
 
     if [ $first = yes ]; then
         say "This installs IPTV Manager and IPTV Me in $DIR."
     fi
     check_docker
     check_space
-    mkdir -p "$DIR"
     first_settings
+    mkdir -p "$ASK" "$SAID" 2>/dev/null || true     # Docker makes missing ones too, but for the administrator
+    if [ -z "${IPTV_HANDED:-}" ]; then
+        [ ! -d "$OLD" ] || put_back                 # an update stopped halfway, such as at a power cut
+        working "Getting the newest versions."
+        download
+        done_now
+        # The new version knows best how to install itself. It finds its code in .new, and keeps the lock.
+        if [ $first = no ]; then
+            rm -rf "$TMP"
+            IPTV_HANDED=1 exec sh "$NEW/iptv-manager/one-install/install.sh" "$@"
+        fi
+    fi
     allow_vpn
-    working "Getting the newest versions."
-    download
-    done_now
     before="$(version "$DIR/iptv-manager/VERSION") $(version "$DIR/iptv-me/server/VERSION")"
     after="$(version "$NEW/iptv-manager/VERSION") $(version "$NEW/iptv-me/server/VERSION")"
     if [ "$before" = "$after" ]; then
@@ -299,12 +451,15 @@ main() {
     start || {
         finished
         tail -n 5 "$TMP/up.log" >&2
-        stop "The apps could not start."
+        not_working "The apps could not start."
     }
-    wait_for_apps
+    wait_for_apps ||
+        not_working "The apps are installed but don't answer. Restart this computer, and wait 2 minutes. If they still don't answer, run this again."
     done_now
+    forget_before
     # Old copies of these two apps only.
-    $DOCKER image prune -f --filter "label=com.docker.compose.project=$(setting INSTALL_NAME | grep . || say iptv)" >/dev/null 2>&1 || true
+    $DOCKER image prune -f --filter "label=com.docker.compose.project=$(install_name)" >/dev/null 2>&1 || true
+    if [ -n "$BUTTON" ]; then tell done; else add_button; fi
 
     say "" "Ready: IPTV Manager ${after% *} and IPTV Me ${after#* }."
     if [ $first = yes ]; then
