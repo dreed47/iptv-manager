@@ -36,7 +36,7 @@ class PagesTest(PagesCase):
 
     def test_try_without_channels_goes_on(self):
         with mock.patch.object(hdhomerun_routes, "load_channel_lineup", return_value=[]):
-            self.assertEqual(self.get("/setup/try").headers["location"], "/setup/tv")
+            self.assertEqual(self.get("/setup/try").headers["location"], "/setup/people")
 
     def test_unfinished_setup_comes_first(self):
         with mock.patch("setup_routes.next_page", return_value="/setup"):

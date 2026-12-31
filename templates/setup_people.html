@@ -1,0 +1,76 @@
+{% extends "base_slim.html" %}
+{% block title %}Who watches TV?{% endblock %}
+{% block back_link %}{% endblock %}
+{% block page_title %}Who watches TV?{% endblock %}
+{% block extra_styles %}
+    .phone-tabs, .slim-header .phone-top { display: none !important; }
+    .setup { max-width: 640px; margin: 0 auto; }
+    .setup .card { padding: 24px; }
+    .setup h1 { font-size: 1.4rem; margin-bottom: 6px; }
+    .setup p { line-height: 1.5; }
+    .setup .lead { color: var(--text-muted); margin-bottom: 16px; }
+    .setup .btn { min-height: 44px; font-size: 1rem; padding: 0 20px; justify-content: center; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    .person { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+    .person input[type="text"] { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
+    .person label { display: flex; gap: 8px; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
+    .person label input { width: 20px; height: 20px; }
+    .problem { border-left: 4px solid var(--danger); background: var(--bg); padding: 12px 14px; border-radius: 4px; margin-top: 16px; line-height: 1.5; }
+{% endblock %}
+{% block content %}
+<div class="setup">
+  <form class="card" id="form">
+    <h1>Who watches TV?</h1>
+    <p class="lead">Each person gets their own favorites and watchlist on the TV. Kids see only what you allow. You can change all of this later.</p>
+    <div id="people">
+      <div class="person"><input type="text" maxlength="20" autocomplete="off" aria-label="Your first name" placeholder="Your first name"></div>
+    </div>
+    <button class="btn btn-outline" type="button" id="more">Add another person</button>
+    <div class="problem" id="problem" role="alert" hidden></div>
+    <div class="buttons">
+      <button class="btn btn-success" id="save">Continue</button>
+      <a class="btn btn-outline" href="/setup/tv">Skip</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+  const get = id => document.getElementById(id);
+  const rows = () => [...document.querySelectorAll('.person')];
+
+  function say(text) {
+    get('problem').textContent = text;
+    get('problem').hidden = !text;
+  }
+
+  get('more').onclick = () => {
+    const row = document.createElement('div');
+    row.className = 'person';
+    row.innerHTML = '<input type="text" maxlength="20" autocomplete="off" aria-label="First name" placeholder="First name"><label><input type="checkbox"> Kids</label>';
+    get('people').append(row);
+    row.querySelector('input').focus();
+    get('more').hidden = rows().length >= 12;
+  };
+
+  get('form').onsubmit = async event => {
+    event.preventDefault();
+    const people = rows().map(row => ({
+      name: row.querySelector('[type="text"]').value.trim(),
+      kids: Boolean(row.querySelector('[type="checkbox"]')?.checked),
+    })).filter(person => person.name);
+    if (!people.length) return say('Enter a name, or choose Skip.');
+    say('');
+    get('save').disabled = true;
+    try {
+      const reply = await fetch('/setup/people', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(people)});
+      const answer = await reply.json();
+      if (answer.ok) return location.href = '/setup/tv';
+      say(answer.message || "That didn't work. Try again.");
+    } catch (error) {
+      say("This app doesn't answer. Try again in a minute.");
+    }
+    get('save').disabled = false;
+  };
+</script>
+{% endblock %}

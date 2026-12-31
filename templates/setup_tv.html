@@ -17,6 +17,8 @@
     .copy { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
     .copy code { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; line-height: 1.4; }
     .setup details p { margin-top: 8px; }
+    .setup .type { display: block; margin-top: 8px; font-size: 1.4rem; font-weight: 600; overflow-wrap: anywhere; }
+    .setup .picture { display: block; width: 100%; max-width: 420px; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; }
 {% endblock %}
 {% macro copy(text, label) %}<div class="copy"><code>{{ text }}</code><button class="btn btn-outline" type="button" data-copy="{{ text }}" aria-label="Copy {{ label }}">Copy</button></div>{% endmacro %}
 {% block content %}
@@ -24,7 +26,41 @@
   {% if success %}<div class="flash flash-success">✓ {{ success }}</div>{% endif %}
   {% if error %}<div class="flash flash-error">✗ {{ error }}</div>{% endif %}
   {% include "_address_question.html" %}
-  {% if known %}
+  {% if known and together %}
+  <div class="card">
+    <h1>Put IPTV Me on your TV</h1>
+    <p class="lead">You watch in IPTV Me, an app for Google TV and Android TV. Do these steps on the TV, with its remote.</p>
+    <ol>
+      <li><h2>Get the Downloader app</h2>
+        Open the Google Play Store on the TV. Search for <strong>Downloader</strong>. Install it, and then open it. If it asks to use your files, choose <strong>Allow</strong>.</li>
+      <li><h2>Type this address in the white box at the top</h2>
+        Downloader looks like a web browser and shows news and ads. Ignore all of that.
+        <code class="type">{{ iptv_me_page.removeprefix("http://") }}/tv</code>
+        <svg class="picture" viewBox="0 0 420 200" role="img" aria-label="Downloader, with an arrow to the white box at the top of the screen">
+          <rect width="420" height="200" fill="#f4f4f4"/><rect width="420" height="34" fill="#f47721"/>
+          <rect x="14" y="14" width="66" height="7" rx="3.5" fill="#fff" opacity=".7"/>
+          <rect x="100" y="6" width="250" height="22" rx="11" fill="#fff" stroke="#111" stroke-width="3"/>
+          <rect y="34" width="420" height="22" fill="#4a4a4a"/>
+          <g fill="#d2d2d2"><rect x="14" y="70" width="230" height="10" rx="3"/><rect x="14" y="86" width="170" height="10" rx="3"/><rect x="14" y="112" width="392" height="74" rx="4"/></g>
+          <path d="M225 96V40m-12 14 12-14 12 14" fill="none" stroke="#111" stroke-width="5"/>
+          <rect x="150" y="96" width="150" height="30" rx="6" fill="#111"/><text x="225" y="116" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#fff">Type it here</text>
+        </svg></li>
+      <li><h2>Let Downloader install apps</h2>
+        The TV asks about unknown apps. Open the settings it offers, turn on <strong>Downloader</strong>, and then press Back.</li>
+      <li><h2>Install IPTV Me</h2>
+        Choose <strong>Install</strong>, and then <strong>Open</strong>. If the question is gone, type the address in Downloader again.</li>
+      <li><h2>Type this address in IPTV Me</h2>
+        It asks once where its server is.
+        <code class="type">{{ tv_address }}</code></li>
+    </ol>
+    <p><strong>Leave this computer on.</strong> When it sleeps or is off, the TV has nothing to play.</p>
+  </div>
+
+  <div class="card">
+    <h1>Profiles and settings</h1>
+    <p>Add people, pictures and favorite teams on <a href="{{ iptv_me_page }}" target="_blank" rel="noopener">IPTV Me's own page</a>. It works on a phone too.</p>
+  </div>
+  {% elif known %}
   <div class="card">
     <h1>Connect your TV</h1>
     <p class="lead">You watch in IPTV Me, an app for Android TV and Google TV. It has a small server of its own, for favorites and profiles.</p>
@@ -53,6 +89,8 @@
     </ol>
   </div>
 
+  {% endif %}
+  {% if known %}
   <details class="card fold">
     <summary>Use Plex, Jellyfin or Emby</summary>
     <p>Add an HDHomeRun tuner, and enter this app's address. For the TV guide, use this address:</p>

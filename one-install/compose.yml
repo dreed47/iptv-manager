@@ -1,0 +1,70 @@
+# Runs IPTV Manager and IPTV Me together, for a home that wants only the TV app.
+# The two apps' code sits in folders next to this file. Everything people save is in data/,
+# so new code can replace old code without touching it.
+# Optional settings go in a file named .env next to this one, such as TZ=America/New_York.
+name: ${INSTALL_NAME:-iptv}
+
+services:
+  iptv-manager:
+    build: ${MANAGER_CODE:-./iptv-manager}
+    init: true
+    environment:
+      TZ: ${TZ:-UTC}
+      STREAM_ENGINE: engine
+      IPTV_ME_URL: http://iptv-me:5110
+      IPTV_ME_PORT: ${ME_PORT:-5110}
+      IPTV_ME_INSIDE_URL: http://iptv-manager:5005     # a firewall can block the home address
+      HDHR_ADVERTISE_PORT: ${MANAGER_PORT:-5005}
+    ports:
+      - "${MANAGER_PORT:-5005}:5005"
+    volumes:
+      - ./data/iptv-manager/m3u_files:/app/m3u_files
+      - ./data/iptv-manager/data:/app/data
+      - ./data/iptv-manager/logos:/app/logos
+      - ./data/iptv-manager/library:/app/library
+    deploy:
+      resources:
+        limits:
+          memory: 2g      # building the TV guide needs over 1 GB for a moment
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5005/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    dns_search: []
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  iptv-me:
+    build: ${ME_CODE:-./iptv-me/server}
+    init: true
+    environment:
+      TZ: ${TZ:-UTC}
+      TMDB_KEY: ${TMDB_KEY:-}
+      UPDATE_CHECK: ${UPDATE_CHECK:-on}
+    ports:
+      - "${ME_PORT:-5110}:5110"
+    volumes:
+      - ./data/iptv-me:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5110/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *logging

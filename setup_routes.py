@@ -1,8 +1,9 @@
 """Pages that take a new person from an empty install to their provider's channels."""
 import asyncio
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 import channel_picker
 import config
 import hdhomerun_routes
+import iptv_me
 import m3u_browser_index
 import network_address
 import provider_page
@@ -135,6 +137,7 @@ async def add_channels(chosen: list[Chosen], background_tasks: BackgroundTasks):
         return NOT_READY
     if added:
         import routes       # routes imports this module
+        background_tasks.add_task(iptv_me.connect)
         background_tasks.add_task(routes._do_epg_refresh)
     words = f"{added} channel{'' if added == 1 else 's'} added. The TV guide follows in a few minutes."
     return {"ok": True, "added": added, "message": words if added else "Those channels were already there."}
@@ -146,7 +149,7 @@ def try_page(db: Session = Depends(get_db)):
         return RedirectResponse(page, status_code=303)
     channels = [{"number": c["GuideNumber"], "name": c["GuideName"]} for c in hdhomerun_routes.load_channel_lineup(db)]
     if not channels:
-        return RedirectResponse("/setup/tv", status_code=303)
+        return RedirectResponse("/setup/people", status_code=303)
     return HTMLResponse(templates.get_template("setup_try.html").render({"channels": channels}))
 
 
@@ -161,13 +164,38 @@ async def try_channel(number: str, request: Request, db: Session = Depends(get_d
     return BrowserResponse(source)
 
 
+@router.get("/setup/people", response_class=HTMLResponse)
+def people_page():
+    """Who watches TV? Only when IPTV Me came with this app and still has just the profile it made itself."""
+    if page := next_page():
+        return RedirectResponse(page, status_code=303)
+    if not iptv_me.needs_people():
+        return RedirectResponse("/setup/tv", status_code=303)
+    return HTMLResponse(templates.get_template("setup_people.html").render({}))
+
+
+class Watcher(BaseModel):
+    name: str = Field(max_length=100)
+    kids: bool = False
+
+
+@router.post("/setup/people")
+def add_people(people: Annotated[list[Watcher], Body(min_length=1, max_length=12)]):
+    if not config.IPTV_ME_URL:
+        raise HTTPException(status_code=404)
+    problem = iptv_me.add_people([person.model_dump() for person in people])
+    return {"ok": not problem, "message": problem}
+
+
 @router.get("/setup/tv", response_class=HTMLResponse)
-def tv_page(request: Request, error: str = "", success: str = ""):
+def tv_page(request: Request, background_tasks: BackgroundTasks, error: str = "", success: str = ""):
     if page := next_page():
         return RedirectResponse(page, status_code=303)
     host_header = request.headers.get("host")
     network_address.learn(host_header)
+    background_tasks.add_task(iptv_me.connect)
     return HTMLResponse(templates.get_template("setup_tv.html").render({
         "address": config.ADVERTISED_BASE_URL, "host": config.HDHR_ADVERTISE_HOST, "known": network_address.is_known(),
         "address_question": network_address.question(host_header), "address_page": "tv",
-        "error": error, "success": success}))
+        "together": bool(config.IPTV_ME_URL), "tv_address": iptv_me.tv_address(), "iptv_me_page": iptv_me.page_address(),
+        "error": error, "success": success}), background=background_tasks)

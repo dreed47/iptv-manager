@@ -1,0 +1,213 @@
+"""Both apps installed together: IPTV Me gets this app's address, and a person's own choice stays."""
+import os
+import re
+import unittest
+from unittest import mock
+
+import requests
+
+import config
+import iptv_me
+import network_address
+from test_pages import PagesCase
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OURS = "http://192.168.1.50:5005"
+INSIDE = "http://iptv-manager:5005"
+
+
+class ConnectTest(unittest.TestCase):
+    def setUp(self):
+        self.kept = {}
+        self.saved = ""
+        self.put = mock.Mock()
+        for patch in (mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me:5110"),
+                      mock.patch.object(config, "IPTV_ME_INSIDE_URL", INSIDE),
+                      mock.patch.object(config, "ADVERTISED_BASE_URL", OURS),
+                      mock.patch.object(network_address, "is_known", return_value=True),
+                      mock.patch.object(iptv_me, "SessionLocal"),
+                      mock.patch.object(iptv_me, "get_app_config", lambda db, key: self.kept.get(key)),
+                      mock.patch.object(iptv_me, "set_app_config", lambda db, key, value: self.kept.update({key: value})),
+                      mock.patch.object(requests, "get", side_effect=self.get),
+                      mock.patch.object(requests, "put", self.put)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def get(self, url, timeout):
+        self.assertEqual(url, "http://iptv-me:5110/api/source/manager")
+        return mock.Mock(json=lambda: {"address": self.saved})
+
+    def test_gives_the_address_when_there_is_none(self):
+        self.assertTrue(iptv_me.connect())
+        self.assertEqual(self.put.call_args.kwargs["json"], {"address": OURS, "inside": INSIDE})
+
+    def test_never_replaces_an_address_somebody_entered(self):
+        self.saved = "http://192.168.1.77:5005"
+        self.assertTrue(iptv_me.connect())
+        self.put.assert_not_called()
+
+    def test_the_address_it_gave_follows_a_change(self):
+        iptv_me.connect()
+        self.saved = OURS
+        self.put.reset_mock()
+        iptv_me.connect()
+        self.put.assert_not_called()
+        with mock.patch.object(config, "ADVERTISED_BASE_URL", "http://192.168.1.60:5005"):
+            self.assertTrue(iptv_me.connect())
+        self.assertEqual(self.put.call_args.kwargs["json"], {"address": "http://192.168.1.60:5005", "inside": INSIDE})
+
+    def test_waits_until_the_address_is_known(self):
+        with mock.patch.object(network_address, "is_known", return_value=False):
+            self.assertFalse(iptv_me.connect())
+        self.put.assert_not_called()
+
+    def test_separate_installs_are_left_alone(self):
+        with mock.patch.object(config, "IPTV_ME_URL", ""), mock.patch.object(requests, "get") as get:
+            self.assertFalse(iptv_me.connect())
+        get.assert_not_called()
+
+    def test_a_refusal_is_tried_again_next_time(self):
+        self.put.side_effect = requests.ConnectionError("down")
+        self.assertFalse(iptv_me.connect())
+        self.assertEqual(self.kept, {})
+
+
+class TvPageTest(PagesCase):
+    def test_the_last_page_connects(self):
+        with mock.patch("setup_routes.next_page", return_value=None), \
+                mock.patch.object(network_address, "learn"), mock.patch.object(iptv_me, "connect") as connect:
+            self.assertEqual(self.client.get("/setup/tv").status_code, 200)
+        connect.assert_called_once_with()
+
+
+class AddPeopleTest(unittest.TestCase):
+    """A stand-in for IPTV Me's profiles, with its rule about names."""
+
+    def setUp(self):
+        self.people = [{"id": 1, "name": "Me", "kids": 0}]
+        for patch in (mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me:5110"),
+                      mock.patch.object(requests, "get", side_effect=lambda url, timeout: self.reply({"people": self.people})),
+                      mock.patch.object(requests, "put", side_effect=self.put),
+                      mock.patch.object(requests, "post", side_effect=self.post)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    @staticmethod
+    def reply(body, status=200):
+        return mock.Mock(status_code=status, json=lambda: body)
+
+    def taken(self, name):
+        if any(p["name"].lower() == name.lower() for p in self.people):
+            return self.reply({"detail": f"There is already a {name}"}, 422)
+
+    def put(self, url, json, timeout):
+        if refused := self.taken(json["name"]):
+            return refused
+        next(p for p in self.people if p["id"] == int(url.rsplit("/", 1)[1]))["name"] = json["name"]
+        return self.reply({"ok": True})
+
+    def post(self, url, json, timeout):
+        if refused := self.taken(json["name"]):
+            return refused
+        self.people.append({"id": len(self.people) + 1, **json})
+        return self.reply({"id": len(self.people)})
+
+    def add(self, *people):
+        return iptv_me.add_people([{"name": name, "kids": kids} for name, kids in people])
+
+    def names(self):
+        return [(p["name"], bool(p["kids"])) for p in self.people]
+
+    def test_the_first_adult_takes_over_the_profile_that_was_there(self):
+        self.assertTrue(iptv_me.needs_people())
+        self.assertEqual(self.add((" Ann ", False), ("Bo", True), ("Cy", False)), "")
+        self.assertEqual(self.names(), [("Ann", False), ("Bo", True), ("Cy", False)])
+        self.assertFalse(iptv_me.needs_people())
+
+    def test_a_child_never_takes_over_the_adult_profile(self):
+        self.assertEqual(self.add(("Bo", True)), "")
+        self.assertEqual(self.names(), [("Me", False), ("Bo", True)])
+
+    def test_somebody_called_me(self):
+        self.assertEqual(self.add(("me", False), ("Bo", False)), "")
+        self.assertEqual(self.names(), [("Me", False), ("Bo", False)])
+
+    def test_a_refused_name_can_be_corrected_and_sent_again(self):
+        self.assertEqual(self.add(("Ann", False), ("ann", True)), "There is already a ann.")
+        self.assertEqual(self.add(("Ann", False), ("Bo", True)), "")
+        self.assertEqual(self.names(), [("Ann", False), ("Bo", True)])
+
+    def test_profiles_already_there_stay(self):
+        self.people = [{"id": 1, "name": "Ann", "kids": 0}]
+        self.assertFalse(iptv_me.needs_people())
+        self.assertEqual(self.add(("Cy", False)), "")
+        self.assertEqual(self.names(), [("Ann", False), ("Cy", False)])
+
+    def test_no_answer(self):
+        with mock.patch.object(requests, "get", side_effect=requests.ConnectionError("down")):
+            self.assertFalse(iptv_me.needs_people())
+            self.assertIn("doesn't answer", self.add(("Ann", False)))
+
+
+class PeoplePageTest(PagesCase):
+    def setUp(self):
+        super().setUp()
+        for patch in (mock.patch("setup_routes.next_page", return_value=None), mock.patch.object(network_address, "learn"),
+                      mock.patch.object(network_address, "is_known", return_value=True),
+                      mock.patch.object(iptv_me, "connect"), mock.patch.object(config, "HDHR_ADVERTISE_HOST", "192.168.1.50"),
+                      mock.patch.object(config, "IPTV_ME_URL", "http://iptv-me:5110")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_asks_only_while_nobody_answered(self):
+        with mock.patch.object(iptv_me, "needs_people", return_value=True):
+            self.assertIn("Who watches TV?", self.client.get("/setup/people").text)
+        with mock.patch.object(iptv_me, "needs_people", return_value=False):
+            self.assertEqual(self.client.get("/setup/people", follow_redirects=False).headers["location"], "/setup/tv")
+
+    def test_sends_the_people(self):
+        with mock.patch.object(iptv_me, "add_people", return_value="") as add:
+            reply = self.client.post("/setup/people", json=[{"name": "Ann"}, {"name": "Bo", "kids": True}])
+        self.assertEqual(reply.json(), {"ok": True, "message": ""})
+        add.assert_called_once_with([{"name": "Ann", "kids": False}, {"name": "Bo", "kids": True}])
+
+    def test_separate_installs_have_no_people_page(self):
+        with mock.patch.object(config, "IPTV_ME_URL", ""):
+            self.assertEqual(self.client.get("/setup/people", follow_redirects=False).headers["location"], "/setup/tv")
+            self.assertEqual(self.client.post("/setup/people", json=[{"name": "Ann"}]).status_code, 404)
+
+    def test_the_tv_page_shows_only_the_tv_steps(self):
+        text = self.client.get("/setup/tv").text
+        self.assertIn('class="type">192.168.1.50:5110/tv<', text)
+        self.assertIn('class="type">192.168.1.50<', text)
+        self.assertNotIn("Install the IPTV Me server", text)
+        self.assertIn("/epg.xml", text)
+
+    def test_another_port_is_part_of_both_addresses(self):
+        with mock.patch.object(config, "IPTV_ME_PORT", "5120"):
+            text = self.client.get("/setup/tv").text
+        self.assertIn('class="type">192.168.1.50:5120/tv<', text)
+        self.assertIn('class="type">192.168.1.50:5120<', text)
+
+
+class ComposeTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(ROOT, "one-install", "compose.yml")) as f:
+            self.both = f.read()
+        with open(os.path.join(ROOT, "docker-compose.no-vpn.yml")) as f:
+            self.alone = f.read()
+
+    def test_every_folder_the_app_saves_in_is_kept(self):
+        inside = re.findall(r"- \./\w+:(/app/\w+)", self.alone)
+        self.assertEqual(len(inside), 4)
+        manager = self.both.split("  iptv-me:\n")[0]
+        self.assertEqual(re.findall(r"- \./data/iptv-manager/\w+:(/app/\w+)", manager), inside)
+
+    def test_needs_no_settings_file(self):
+        self.assertNotIn("env_file", self.both)
+        self.assertIn("STREAM_ENGINE: engine", self.both)
+        self.assertEqual(re.findall(r"\$\{\w+\}", self.both), [])     # every setting has a value of its own
+
+
+if __name__ == "__main__":
+    unittest.main()
