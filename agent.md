@@ -75,6 +75,22 @@ can't find out. Send one numbered list, with your suggested answers:
 
 ## Step 2: Install
 
+**Linux, and the user watches only in IPTV Me:** use the one command. It installs both apps in
+`~/iptv`, and Docker if it's missing. Don't use it if either app already runs in this home.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-install/install.sh | sh
+```
+
+It asks questions in the terminal, and Docker's installer may need the user's password. If you can't
+show the user a terminal, get a yes for Docker, install it yourself first, and then put
+`IPTV_YES=1` before `sh`. That answers yes to every question. The settings are in `~/iptv/.env`, and
+`sh ~/iptv/update.sh` applies a change. It ends with the address, which is `$BASE`. Send the user
+there: the pages do the provider, the channels, the profiles and the TV. Then have the user play one
+channel on the TV. The guide for people is [docs/easy-install.md](docs/easy-install.md).
+
+**Everything else:** continue here.
+
 Needs Git, Docker and Docker Compose. Ask before you install any of them.
 
 ```sh

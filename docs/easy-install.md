@@ -1,0 +1,99 @@
+# From nothing to a channel on your TV
+
+This guide installs IPTV Manager and IPTV Me together, with one command. You don't need to know anything about servers. Allow about 30 minutes.
+
+IPTV Manager gets the channels, movies and series from your provider. IPTV Me is the app you watch in, on your TV.
+
+## Before you start
+
+You need four things:
+
+- **An IPTV provider.** Find the message with your server address, username and password. These apps contain no channels.
+- **A Linux computer that stays on**, such as an old PC. It must be 64-bit, with 4 GB of free space. Windows and Mac can't use this command yet.
+- **A Google TV or Android TV**, with Android 9 or later. Fire TV, Apple TV, Roku, Samsung and LG can't run IPTV Me.
+- **One home network.** The computer and the TV must both be on it.
+
+**The computer must stay awake.** When it sleeps or is off, the TV has nothing to play. In the computer's power settings, turn off automatic sleep now. The screen can still turn off.
+
+Already have IPTV Manager on this computer? Don't use this command, because it makes a second one. Add IPTV Me [on its own](https://github.com/dreed47/iptv-me#set-up-with-an-ai-agent) instead.
+
+## Part 1: On the computer
+
+1. Open the **Terminal** app.
+
+2. Copy this line, paste it in the terminal, and press Enter. In most terminals, paste is Ctrl+Shift+V.
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-install/install.sh | sh
+   ```
+
+   If it says that `curl` isn't found, install `curl` from your computer's software app, and try again.
+
+3. If it asks to install Docker, type `y` and press Enter. Docker is the free program that the apps run in.
+
+4. If it asks for a password, type the one you use to sign in to this computer. Nothing shows while you type. Press Enter.
+
+5. Wait. The first time takes 2 to 10 minutes. It ends with **Ready** and an address, such as `http://192.168.1.50:5005`.
+
+6. Open that address in a web browser. A phone on your home Wi-Fi works too.
+
+## Part 2: In the browser
+
+Each page leads to the next one.
+
+1. **Your provider.** Type the server address, username and password.
+2. **Getting your channels.** This usually takes 1 to 5 minutes. You can close the page. The work goes on.
+3. **What do you watch?** Tick what you like, and type your city for local channels. You can add any channel later, on the TV.
+4. **Try a channel.** If one plays here, your provider works. If one doesn't, try another.
+5. **Who watches TV?** Add a name for each person. Tick **Kids** for children.
+6. **Put IPTV Me on your TV.** Leave this page open. It shows the two addresses you need for part 3.
+
+## Part 3: On the TV
+
+You use a free app called Downloader to get IPTV Me. Use the TV's remote for all of this.
+
+1. Open the **Google Play Store**. Search for **Downloader**, by AFTVnews, and install it.
+
+2. Open it from its page in the store. If it asks to use your files, choose **Allow**.
+
+3. Downloader looks like a web browser and shows news and ads. Ignore them. In the white box at the top, type the address that ends in `/tv` from the page in your browser. Then choose **Go**.
+
+4. The TV asks about unknown apps. Open the settings it offers, turn on **Downloader**, and press Back.
+
+5. Choose **Install**, and then **Open**. If the question is gone, type the address in Downloader again.
+
+6. IPTV Me asks once where its server is. Type the second address from the page in your browser.
+
+7. Choose a channel. You're done.
+
+To put IPTV Me on another TV, do part 3 there. To see the addresses again, open IPTV Manager and choose **Home** > **Connect a TV**.
+
+## Get new versions
+
+Nothing updates by itself. Both apps tell you when a new version is ready. When nobody is watching, open **Terminal** on the computer and run this:
+
+```sh
+sh ~/iptv/update.sh
+```
+
+It keeps your settings, channels and favorites. If the new version can't be built, the old one keeps running. On the TV, IPTV Me offers its own update on Home.
+
+## If something doesn't work
+
+| What you see | What to do |
+| --- | --- |
+| The TV worked before, and now nothing plays | Check that the computer is on and awake. The apps start again by themselves after a restart. |
+| The TV can't find the server | Check that the TV and the computer are on the same network. A guest Wi-Fi is a different network. If the computer's address changed, choose **Home** > **Connect a TV** in IPTV Manager for the new one. |
+| The provider's login fails | Check for typing mistakes, and that your account hasn't expired. |
+| All streams are in use | Your provider allows a fixed number of TVs at once, often one. Stop the other one, or wait a few minutes. |
+| One channel doesn't play | It's down at your provider. Try another one. |
+| The command stopped with an error | Run it again. It continues where it can, and keeps your settings. |
+
+To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues). Never include your provider's address, username or password.
+
+## For later
+
+- **Rows of what's popular on Netflix and others:** get a free key from [themoviedb.org](https://www.themoviedb.org/settings/api). Add the line `TMDB_KEY=` followed by the key to `~/iptv/.env`, and run the update command.
+- **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
+- **Keep it at home:** these pages have no sign-in. Don't open them to the internet.
+- **Remove it:** in Terminal, run `cd ~/iptv && sudo docker compose down`. Then delete the `iptv` folder. This also deletes your settings and favorites.

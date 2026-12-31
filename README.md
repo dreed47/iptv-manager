@@ -20,17 +20,32 @@ IPTV Manager takes the channels, movies and series from your IPTV provider and m
 ### What you need
 
 - **An IPTV provider.** They send you a server address, a username and a password. This app contains no channels.
-- **A computer that stays on.** It can be small. It needs [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-started/get-docker/), which is free for home use. On a Mac or Windows computer, get Docker Desktop.
+- **A computer that stays on.** It can be small. When it sleeps or is off, the TV has nothing to play.
 - **Something to watch on.** One of these:
   - An Android TV or Google TV with the [IPTV Me](https://github.com/dreed47/iptv-me) app. This is the simplest.
   - Plex, Jellyfin or Emby.
   - An IPTV app, such as TiviMate.
 
-There are two ways to set it up. Both end with a channel on your TV.
+There are three ways to set it up. All end with a channel on your TV.
+
+| You have | Use |
+| --- | --- |
+| A Linux computer, and you want to watch in IPTV Me | [One command](#set-up-with-one-command) |
+| Another computer, or you use Plex, Jellyfin, Emby or another app | [An AI agent](#set-up-with-an-ai-agent), or [by hand](#set-up-by-hand) |
+
+### Set up with one command
+
+The easiest way. It installs IPTV Manager and IPTV Me together, and Docker if you don't have it. On the Linux computer that stays on, run this in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-install/install.sh | sh
+```
+
+It asks before it installs anything, and ends with an address to open in your browser. The pages there take you to a channel on your TV. The [step-by-step guide](docs/easy-install.md) covers everything, with the TV part too.
 
 ### Set up with an AI agent
 
-The easy way. On the computer that stays on, open an AI agent that can run commands, such as Claude Code or Codex. Paste this:
+On the computer that stays on, open an AI agent that can run commands, such as Claude Code or Codex. Paste this:
 
 ```text
 Read https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md
@@ -247,7 +262,15 @@ Replace a channel picture without changing the stream address.
 
 ## Updates
 
-The dashboard shows **Update available** when a new version is published, with what changed. To update, run this in the `iptv-manager` folder when nobody is watching:
+The dashboard shows **Update available** when a new version is published, with what changed. To update, run its command when nobody is watching.
+
+If you installed with one command, this updates both apps:
+
+```sh
+sh ~/iptv/update.sh
+```
+
+If you set it up another way, run this in the `iptv-manager` folder:
 
 ```sh
 ./update.sh
@@ -255,12 +278,13 @@ The dashboard shows **Update available** when a new version is published, with w
 
 Your settings stay. If the new version can't be built, the running one stays up. Nothing updates by itself.
 
-The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and restart. See [CHANGELOG.md](CHANGELOG.md) for all versions.
+The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and run the update command. See [CHANGELOG.md](CHANGELOG.md) for all versions.
 
 ## File Structure
 
 | File/Dir | Purpose |
 |---|---|
+| `one-install/` | One command that installs and updates IPTV Manager and IPTV Me together |
 | `main.py` | FastAPI app entry point, logging, startup tasks (VPN auto-start, MQTT auto-start, cache warm) |
 | `routes.py` | Web UI, M3U fetch/filter, VPN, MQTT settings/status/test endpoints |
 | `hdhomerun_routes.py` | HDHomeRun emulation, resilient stream proxy, session management, channel browser |
