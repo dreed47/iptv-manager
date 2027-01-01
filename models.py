@@ -4,6 +4,7 @@ import logging
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -23,8 +24,10 @@ def open_database(url: str):
             "check_same_thread": False,
             "timeout": 5  # 5 second timeout on connections
         },
-        pool_pre_ping=True,  # Verify connection is still valid before using
-        pool_recycle=3600,  # Recycle connections after 1 hour
+        # A request keeps its connection until its answer is sent, and a stream's answer can last hours.
+        # With a limited pool, enough of them make the next request wait, and that wait stops every stream.
+        # Opening a SQLite file takes well under a millisecond, so there is nothing to gain from a pool.
+        poolclass=NullPool,
     )
 
 

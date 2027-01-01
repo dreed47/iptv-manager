@@ -307,7 +307,7 @@ GitHub counts how often each file of a release is downloaded, and shows only tot
 | `epg_manager.py` | EPG fetching, name-matching, and XMLTV generation |
 | `logos.py` | Numbered logo overrides for the lineup and the EPG |
 | `library_routes.py` | Movies/series picker routes (`/library`) |
-| `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`) |
+| `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`). Searches run one at a time, so they never stop live TV |
 | `tvapp_channels.py` | Finds channels anywhere in the provider's list, with their logos, for the iptv-me TV app, and finds one again after the provider renumbers it |
 | `tvapp_guide.py` | TV listings for the channels added in the iptv-me TV app, kept apart from `/epg.xml` |
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |

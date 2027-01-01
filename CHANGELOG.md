@@ -2,6 +2,11 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.9
+
+- Many searches at once in IPTV Me no longer stop live TV or make IPTV Manager hang. Searches now wait their turn.
+- Playing on many screens for a long time no longer keeps IPTV Manager from answering.
+
 ## 0.8
 
 - Do you use IPTV Me? Its settings page has a new switch, Get beta versions. With the one-command install, Update now then gets beta versions of both apps.

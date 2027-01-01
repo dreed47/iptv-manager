@@ -13,6 +13,7 @@ import asyncio
 import logging
 import re
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -47,6 +48,29 @@ def streaming_provider(db: Session) -> Item:
     if not provider:
         raise HTTPException(status_code=404, detail="No provider is set up")
     return provider
+
+
+def _searching_provider(db: Session) -> Item:
+    """streaming_provider for a request that only reads it. Gives the database connection back before the slow part."""
+    provider = streaming_provider(db)
+    if db:
+        db.close()      # the values already read stay on the provider
+    return provider
+
+
+# One search at a time. Each one reads a very long list, and several at once made them all slow and stopped live TV.
+_searches = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tv-search")
+GONE_CHECK_SECONDS = 1
+
+
+async def _in_turn(request: Request, work, *args):
+    """work(*args) when the searches before it are done. Skipped when the one who asked has left by then."""
+    job = _searches.submit(work, *args)
+    answer = asyncio.wrap_future(job)
+    while not (await asyncio.wait({answer}, timeout=GONE_CHECK_SECONDS))[0]:
+        if await request.is_disconnected() and job.cancel():
+            raise HTTPException(status_code=499, detail="Nobody is waiting for this search")
+    return answer.result()
 
 
 def stream_id(url: str) -> str | None:
@@ -104,7 +128,7 @@ async def search_channels(
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    db_path = await _index_path(streaming_provider(db).id)
+    db_path = await _index_path(_searching_provider(db).id)
     channels, _ = await asyncio.to_thread(m3u_browser_index.query_channels, db_path, search, "", "", 1, limit)
     return {"channels": public_channels(channels)}
 
@@ -116,16 +140,17 @@ def _safe_logos(channels: list[dict | None], provider: Item) -> list[dict | None
 
 @router.get("/channels/find")
 async def find_channels(
+    request: Request,
     q: str = Query(min_length=2, max_length=100),
     language: Literal[tuple(tvapp_channels.COUNTRIES)] = "en",
     limit: int = Query(default=40, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Live channels by name for a person to choose from: one entry for all copies of a channel."""
-    provider = streaming_provider(db)
+    provider = _searching_provider(db)
     index = await _index(provider.id)
-    found = await asyncio.to_thread(
-        tvapp_channels.search, index.db_path, q, language, limit, tuple(index.fingerprint))
+    found = await _in_turn(
+        request, tvapp_channels.search, index.db_path, q, language, limit, tuple(index.fingerprint))
     return {"channels": _safe_logos(found, provider)}
 
 
@@ -139,12 +164,12 @@ class KeptChannels(BaseModel):
 
 
 @router.post("/channels/current")
-async def current_channels(kept: KeptChannels, db: Session = Depends(get_db)):
+async def current_channels(kept: KeptChannels, request: Request, db: Session = Depends(get_db)):
     """The numbers that channels kept earlier have now, in the same order. None for one that is gone."""
-    provider = streaming_provider(db)
+    provider = _searching_provider(db)
     index = await _index(provider.id)
-    now = await asyncio.to_thread(
-        tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))
+    now = await _in_turn(
+        request, tvapp_channels.current, index.db_path, [c.model_dump() for c in kept.channels], tuple(index.fingerprint))
     return {"channels": _safe_logos(now, provider)}
 
 
@@ -156,7 +181,7 @@ async def kept_channels_guide(kept: KeptChannels, db: Session = Depends(get_db))
     """
     offset = get_app_config(db, "epg_time_offset_hours")
     return {"channels": await asyncio.to_thread(
-        tvapp_guide.listings, streaming_provider(db).id, [c.name for c in kept.channels],
+        tvapp_guide.listings, _searching_provider(db).id, [c.name for c in kept.channels],
         int(offset) if offset is not None else config.EPG_TIME_OFFSET_HOURS)}
 
 
@@ -284,27 +309,28 @@ class Search(BaseModel):
 
 
 @router.post("/find")
-async def find_titles(body: Search, db: Session = Depends(get_db)):
+async def find_titles(body: Search, request: Request, db: Session = Depends(get_db)):
     """The provider's copy of each title, or null, in the order asked. For lists such as "popular on Netflix"."""
-    provider = streaming_provider(db)
+    provider = _searching_provider(db)
     cache = await xtream.get_xtream_cache(db, provider)
 
     def look():
         have = {kind: {int(p["id"]) for p in picked(provider.id, kind)} for kind in ("movie", "series")}
         return tvapp_catalog.find(cache.db_path, [w.model_dump() for w in body.titles], have, body.language)
 
-    return {"found": await asyncio.to_thread(look)}
+    return {"found": await _in_turn(request, look)}
 
 
 @router.get("/search")
 async def search_titles(
+    request: Request,
     kind: Literal["movie", "series"],
     q: str = Query(min_length=2, max_length=100),
     language: Literal[tuple(tvapp_catalog.TAGS)] = "en",
     db: Session = Depends(get_db),
 ):
     """Everything the provider has whose title fits the words typed, not only what is picked."""
-    provider = streaming_provider(db)
+    provider = _searching_provider(db)
     cache = await xtream.get_xtream_cache(db, provider)
 
     def look():
@@ -314,7 +340,7 @@ async def search_titles(
     private = [provider.username, provider.user_pass]
     return {"found": [
         {**{k: v for k, v in title.items() if k != "logo"}, "poster": _picture(title["logo"], private)}
-        for title in await asyncio.to_thread(look)
+        for title in await _in_turn(request, look)
     ]}
 
 
