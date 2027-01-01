@@ -134,10 +134,34 @@ check_space() {
     [ -z "$free" ] || [ "$free" -ge $SPACE_MB ] || stop "The disk is almost full. The apps need $((SPACE_MB / 1000)) GB of free space."
 }
 
-# The newest release's name, from the address that GitHub sends you to.
-newest() {
+# The newest official release's name, from the address that GitHub sends you to.
+official() {
     tag=$(get -I -o /dev/null -w '%{url_effective}' "$1/releases/latest") || return 1
-    case $tag in */releases/tag/?*) printf '%s' "${tag##*/}" ;; *) return 1 ;; esac
+    case $tag in */releases/tag/?*) printf '%s\n' "${tag##*/}" ;; *) return 1 ;; esac
+}
+
+# The names of the last releases, beta versions too. Only plain version numbers count.
+betas() {
+    get "https://api.github.com/repos/${1#https://github.com/}/releases?per_page=10" 2>/dev/null |
+        grep -o '"tag_name": *"v\{0,1\}[0-9][0-9.]*"' | cut -d '"' -f 4 || true
+}
+
+# Get beta versions is a switch on IPTV Me's settings page. No answer means no.
+wants_betas() {
+    [ -n "$(setting ME_PORT)" ] || return 1
+    curl -fs --max-time 5 "http://127.0.0.1:$(setting ME_PORT)/api/settings" 2>/dev/null | grep -q '"beta": *true'
+}
+
+# newest <project> <its VERSION file here>: the version to install. Never one older than the version that is
+# here, such as after beta versions are turned off: its settings may not fit older code.
+newest() {
+    found=$(official "$1") || return 1
+    case $found in v*) mark=v ;; *) mark= ;; esac
+    {
+        say "$found"
+        [ -z "$BETAS" ] || betas "$1"
+        sed -n "s/^[0-9][0-9.]*\$/$mark&/p" "$2" 2>/dev/null || true
+    } | sort -V | tail -n 1
 }
 
 # fetch <folder> <file that must be in it> <address> [address to try next]
@@ -151,13 +175,15 @@ fetch() {
 # how many homes a release reaches. Without such a file, the same code comes from GitHub's copy of the project.
 download() {
     rm -rf "$NEW"
+    BETAS=
+    ! wants_betas || BETAS=yes
     if [ -z "${IPTV_MANAGER_TAR:-}" ]; then
-        tag=$(newest $MANAGER) || stop "GitHub can't be reached. Nothing has changed. Try again later."
+        tag=$(newest $MANAGER "$DIR/iptv-manager/VERSION") || stop "GitHub can't be reached. Nothing has changed. Try again later."
         IPTV_MANAGER_TAR=$MANAGER/releases/download/$tag/iptv-manager.tar.gz
         MANAGER_NEXT=$MANAGER/archive/refs/tags/$tag.tar.gz
     fi
     if [ -z "${IPTV_ME_TAR:-}" ]; then
-        tag=$(newest $ME) || stop "GitHub can't be reached. Nothing has changed. Try again later."
+        tag=$(newest $ME "$DIR/iptv-me/server/VERSION") || stop "GitHub can't be reached. Nothing has changed. Try again later."
         IPTV_ME_TAR=$ME/releases/download/$tag/iptv-me-server.tar.gz
         ME_NEXT=$ME/archive/refs/tags/$tag.tar.gz
     fi

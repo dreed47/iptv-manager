@@ -2,6 +2,11 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.8
+
+- Do you use IPTV Me? Its settings page has a new switch, Get beta versions. With the one-command install, Update now then gets beta versions of both apps.
+- An update never puts back a version older than the one you have.
+
 ## 0.7
 
 - Small changes behind the scenes. Nothing looks or works differently.

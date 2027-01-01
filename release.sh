@@ -1,8 +1,8 @@
 #!/bin/sh
 # Publishes the version in VERSION on GitHub. For the owner of the project only. Run the tests first.
 # Usage: ./release.sh            check, and pack the code. Nothing leaves this computer.
-#        ./release.sh --beta     put it on GitHub as a pre-release. Only a home with UPDATE_BETA=on in .env is told.
-#                                Push the commit to the branch beta first, not to master: people get master.
+#        ./release.sh --beta     put it on GitHub as a pre-release. Only a home with IPTV Me's switch
+#                                Get beta versions on, or UPDATE_BETA=on in .env, is told. Push the commit to the branch beta first, not to master: people get master.
 #        ./release.sh --official make the beta of this version official: everybody is told about the same file.
 #                                Push the commit to master first.
 #        ./release.sh --publish  make it official at once.

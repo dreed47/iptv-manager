@@ -380,6 +380,23 @@ class InstallTest(unittest.TestCase):
             with open(path) as f:
                 return done.returncode, done.stdout, f.read()
 
+    def test_beta_versions_come_only_with_the_switch_and_nothing_goes_back(self):
+        curl = """curl() { case "$*" in
+            *releases/latest*) printf https://github.com/dreed47/iptv-me/releases/tag/v0.9 ;;
+            *127.0.0.1:5110/api/settings*) printf '{"beta":SWITCH}' ;;
+            *api.github.com/repos/dreed47/iptv-me/releases*) LIST ;;
+            *) return 1 ;; esac; }
+            wants_betas && BETAS=yes || BETAS=
+            echo HERE > "$DIR/VERSION"; newest $ME "$DIR/VERSION"; newest $ME "$DIR/none" """
+        rows = """printf '"tag_name": "v0.10",\\n"tag_name": "nightly",\\n"tag_name": "v0.8"\\n'"""
+        for switch, answer, here, said in (("true", rows, "0.7", "v0.10 v0.10"), ("false", rows, "0.7", "v0.9 v0.9"),
+                                           ("false", rows, "0.10", "v0.10 v0.9"), ("true", "return 22", "0.7", "v0.9 v0.9"),
+                                           ("true", rows, "none", "v0.10 v0.10")):
+            part = curl.replace("SWITCH", switch).replace("LIST", answer).replace("HERE", here)
+            code, out, _ = self.run_part(part, "ME_PORT=5110\n")
+            self.assertEqual((code, out.split()), (0, said.split()), (switch, answer, here))
+        self.assertNotEqual(self.run_part("wants_betas", "TZ=UTC\n")[0], 0)       # a first install has no switch yet
+
     def test_the_apps_start_without_the_vpn_when_the_computer_refuses_it(self):
         code, said, env = self.run_part("start", "TZ=UTC\nVPN_DEVICE=/dev/net/tun\n", refuses="/dev/net/tun")
         self.assertEqual((code, env), (0, "TZ=UTC\nVPN_DEVICE=/dev/null\n"))

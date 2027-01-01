@@ -89,10 +89,14 @@ class UpdatesTest(unittest.TestCase):
     def test_the_dashboard_can_ask(self):
         app = FastAPI()
         app.include_router(update_routes.router)
-        with mock.patch.object(update_routes, "updates", self.make()):
+        with mock.patch.object(update_routes, "updates", {"on": self.make(version="0.1"), "off": self.make()}):
             self.assertTrue(TestClient(app).get("/api/update").json()["available"])
             with mock.patch.dict(os.environ, {"UPDATE_COMMAND": "sh ~/iptv/update.sh"}):
                 self.assertEqual(TestClient(app).get("/api/update").json()["command"], "sh ~/iptv/update.sh")
+            for question, env, version in (("?beta=on", "", "0.1"), ("?beta=off", "on", None), ("", "on", "0.1"), ("", "", None), ("?beta=x", "", None)):
+                with mock.patch.object(update_routes, "BETA", env):
+                    said = TestClient(app).get("/api/update" + question).json()["version"]
+                self.assertEqual(said == "0.1", version == "0.1", (question, env))
         self.assertIn("app.include_router(update_router)", read("main.py"))
         self.assertIn("/api/update", read("templates", "_home_cards.html"))
         for page in ("dashboard.html", "simple_home.html"):
