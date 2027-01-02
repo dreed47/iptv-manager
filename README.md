@@ -351,6 +351,10 @@ GitHub counts how often each file of a release is downloaded, and shows only tot
 - 🪼 [Jellyfin Live TV Setup](https://jellyfin.org/docs/general/server/live-tv/setup-guide)
 - 🎬 [Emby Live TV Setup](https://support.emby.media/support/solutions/articles/44001160415-live-tv-setup)
 
+## About this project
+
+This is a personal project for my own house, family and friends. You're welcome to use it. I may merge a small pull request now and then, but I don't take feature requests or promise support. If you want more, please fork it and make it yours.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
