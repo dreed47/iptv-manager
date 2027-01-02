@@ -64,9 +64,9 @@ def read_login(server: str, username: str, password: str) -> tuple[Login, bool]:
     return Login(address, username, password), has_scheme
 
 
-def _ask(login: Login) -> tuple[int, bytes]:
+def _ask(login: Login, timeout: float | None = None) -> tuple[int, bytes]:
     """Status and body. A login answer is tiny, so stop reading anything that goes on and on."""
-    with requests.get(f"{login.server}/player_api.php", timeout=_TIMEOUT, stream=True,
+    with requests.get(f"{login.server}/player_api.php", timeout=timeout or _TIMEOUT, stream=True,
                       params={"username": login.username, "password": login.password},
                       headers={"User-Agent": config.PROXY_USER_AGENT}) as reply:
         body = b""
@@ -77,8 +77,8 @@ def _ask(login: Login) -> tuple[int, bytes]:
         return reply.status_code, body
 
 
-def _no(message: str) -> dict:
-    return {"ok": False, "message": message}
+def _no(message: str, **more) -> dict:
+    return {"ok": False, "message": message, **more}
 
 
 def _date(stamp) -> datetime.datetime | None:
@@ -92,8 +92,11 @@ def _long_date(day: datetime.datetime) -> str:
     return f"{day:%B} {day.day}, {day.year}"
 
 
-def check(server: str, username: str, password: str) -> tuple[dict, Login]:
-    """Ask the provider if this login works. The answer never holds the login or an address."""
+def check(server: str, username: str, password: str, timeout: float | None = None) -> tuple[dict, Login]:
+    """Ask the provider if this login works. The answer never holds the login or an address.
+
+    "refused" in the answer says why the provider turned the account down: ended, off, login, or
+    blocked. Without it, a failed check says nothing about the account."""
     login, has_scheme = read_login(server, username, password)
     if not (server or "").strip():
         return _no("Type the server address your provider sent you."), login
@@ -103,15 +106,15 @@ def check(server: str, username: str, password: str) -> tuple[dict, Login]:
         return _no("Type the username and the password your provider sent you."), login
     try:
         try:
-            code, body = _ask(login)
+            code, body = _ask(login, timeout)
         except requests.exceptions.ConnectionError:
             if has_scheme:
                 raise
             login.server = login.server.replace("http://", "https://", 1)
-            code, body = _ask(login)
+            code, body = _ask(login, timeout)
         if code == 404:     # some providers answer this when asked twice in a row
             time.sleep(_ASK_AGAIN)
-            code, body = _ask(login)
+            code, body = _ask(login, timeout)
     except requests.exceptions.Timeout:
         return _no("The provider didn't answer in time. Check the address and the number after the colon, or try again in a few minutes."), login
     except requests.exceptions.ConnectionError as error:
@@ -126,7 +129,8 @@ def check(server: str, username: str, password: str) -> tuple[dict, Login]:
 
 def _read_answer(code: int, body: bytes) -> dict:
     if code in (401, 403):
-        return _no("The provider refused this login. Check the username and password. Big and small letters matter.")
+        return _no("The provider refused this login. Check the username and password. Big and small letters matter.",
+                   refused="blocked")
     if code == 429 or code >= 500:
         return _no("The provider's server has a problem right now. Try again in a few minutes.")
     not_iptv = _no("That address works, but it isn't an IPTV login address. Use the server address "
@@ -139,13 +143,15 @@ def _read_answer(code: int, body: bytes) -> dict:
     if code >= 400:
         return not_iptv
     if str(answer) != "1":
-        return _no("Wrong username or password. Check both. Big and small letters matter.")
+        return _no("Wrong username or password. Check both. Big and small letters matter.", refused="login")
     status, ends = str(user.get("status") or "").strip(), _date(user.get("exp_date"))
     if status.lower() == "expired" or (ends and ends < datetime.datetime.now()):
-        when = f" on {_long_date(ends)}" if ends and ends < datetime.datetime.now() else ""
-        return _no(f"The login is right, but this account ended{when}. Renew it with your provider.")
+        past = ends if ends and ends < datetime.datetime.now() else None
+        when = f" on {_long_date(past)}" if past else ""
+        return _no(f"The login is right, but this account ended{when}. Renew it with your provider.",
+                   refused="ended", ended=past.strftime("%b %d, %Y") if past else "")
     if status.lower() in ("banned", "disabled"):
-        return _no("The login is right, but your provider turned this account off. Ask them why.")
+        return _no("The login is right, but your provider turned this account off. Ask them why.", refused="off")
     try:
         streams = min(max(int(user.get("max_connections") or 0), 0), _STREAMS_MAX)
     except (ValueError, TypeError):

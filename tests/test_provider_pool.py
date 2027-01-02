@@ -319,7 +319,7 @@ class BackupOnRequestTest(PoolCase):
                 mock.patch.object(hdhr, "get_app_config", return_value=None), \
                 mock.patch.object(provider_pool, "_enabled", return_value=[]), \
                 mock.patch.object(config, "STREAM_ENGINE", "engine"), \
-                mock.patch.object(hdhr.output_ts, "ts_response", ts_response):
+                mock.patch.object(provider_pool.output_ts, "ts_response", ts_response):
             asyncio.run(hdhr.stream_channel("5", request, db=db))
             self.assertEqual((played["url"], played["backup"], played["cushion"]), (live(1), 0, 0))
             asyncio.run(hdhr.stream_channel("5", request, cushion=15, backup=1, db=db))

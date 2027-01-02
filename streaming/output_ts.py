@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * 184
 
 
+class AccountRefused(HTTPException):
+    """The channel didn't start because the provider refuses this account. Another one may play it."""
+
+
 async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, client_ip: str,
                       user_agent: str, channel: str, channel_name: str, source: str,
                       busy_status: int, cushion: float = 0, backup: int = 0) -> StreamingResponse:
@@ -48,7 +52,8 @@ async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, 
             registry.release(engine, consumer)
             reason = engine.failure or f"no keyframe within {config.ENGINE_START_TIMEOUT}s"
             logger.warning(f"Stream start failed [{label}] for {client_ip}: {reason}")
-            raise HTTPException(status_code=503, detail=f"Channel unavailable: {reason}")
+            kind = AccountRefused if engine.refused else HTTPException
+            raise kind(status_code=503, detail=f"Channel unavailable: {reason}")
         await asyncio.sleep(0.1)
 
     logger.info(f"Viewer joined [{label}] {source} {client_ip} ({len(engine.consumers)} watching)")

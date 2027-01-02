@@ -1,5 +1,23 @@
-{# What both home pages can ask or tell: this computer's address, and an update. #}
+{# What both home pages can ask or tell: this computer's address, a refused account, and an update. #}
 {% include "_address_question.html" %}
+
+<div class="card flash-error" id="accountProblems" role="status" hidden></div>
+<script>
+  fetch('/api/accounts/problems').then(function(r) { return r.json(); }).then(function(answer) {
+    var box = document.getElementById('accountProblems');
+    answer.problems.forEach(function(problem) {
+      var line = document.createElement('p');
+      var name = document.createElement('strong');
+      var fix = document.createElement('a');
+      name.textContent = problem.name + ': ';
+      fix.textContent = 'Open this provider';
+      fix.href = {{ ('/provider' if simple_view() else '')|tojson }} || '/providers/' + problem.id;
+      line.append(name, problem.message + (problem.covered ? ' Your other subscription plays instead. ' : ' '), fix);
+      box.append(line);
+    });
+    box.hidden = !answer.problems.length;
+  }).catch(function() {});
+</script>
 
 <details class="card fold" id="update" hidden>
   <summary>Update available <small id="updateState"></small></summary>

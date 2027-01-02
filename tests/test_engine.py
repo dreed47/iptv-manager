@@ -197,6 +197,10 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
             p = mock.patch.object(config, name, value)
             p.start()
             self.addCleanup(p.stop)
+        # No test may ask the real database whether an account is refused.
+        refused = mock.patch("account_health.stream_refused", return_value=False)
+        refused.start()
+        self.addCleanup(refused.stop)
         self.addCleanup(registry.stop_all)
         engine_mod._feed_bad_until.clear()
         self.serve(self.payload, self.payload_seconds)
@@ -294,6 +298,16 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
             await self.open(404)
         self.assertEqual(ctx.exception.status_code, 503)
         self.assertIn("upstream connect failed", ctx.exception.detail)
+        self.assertNotIsInstance(ctx.exception, output_ts.AccountRefused)
+
+    async def test_a_refused_account_says_so_at_once_and_tries_no_backup(self):
+        import account_health
+        with mock.patch.object(account_health, "stream_refused", return_value=True), \
+                mock.patch.object(account_health, "explain", return_value="This subscription ended."):
+            with self.assertRaises(output_ts.AccountRefused) as ctx:
+                await self.open(404)
+        self.assertIn("This subscription ended.", ctx.exception.detail)
+        self.assertEqual(self.provider.connections, 1)
 
     async def test_engine_stops_after_last_viewer_leaves(self):
         resp = await self.open(1001)

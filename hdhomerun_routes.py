@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from models import get_db, Item, get_app_config
 from hdhomerun_emulator import HDHomeRunEmulator
 from hls_utils import resolve_hls_variant
-from streaming import metrics as stream_metrics, output_ts, registry as stream_registry
+from streaming import metrics as stream_metrics, registry as stream_registry
 import asyncio
 import apart
 import config
@@ -485,22 +485,14 @@ async def stream_channel(channel_number: str, request: Request, cushion: float =
     if config.STREAM_ENGINE == "engine" and not _is_hls_url(source_url):
         with _channel_source_urls_lock:
             channel_name = _channel_names.get(channel_number, channel_number)
-        stream_item_id = session_item_id or (provider.id if provider else 0)
         pool = await provider_pool.accounts(db, provider) if provider else []
-        try:
+        return await provider_pool.play_live(
+            pool, source_url, client_ip,
+            home_id=session_item_id or (provider.id if provider else 0),
+            home_limit=max_sessions,
             # Only the TV app sends cushion, and it is one screen. Plex and Jellyfin serve many.
-            choice = provider_pool.choose(pool, source_url, client_ip, one_screen="cushion" in request.query_params)
-        except provider_pool.AllBusy:
-            raise HTTPException(status_code=503, detail="All provider connections in use",
-                                headers={"Retry-After": "10"})
-        if choice:
-            stream_item_id, source_url, max_sessions = choice.account.id, choice.url, choice.engine_limit
-        return await output_ts.ts_response(
-            item_id=stream_item_id,
-            url=source_url,
+            one_screen="cushion" in request.query_params,
             label=f"ch {channel_number} '{channel_name}'",
-            max_sessions=max_sessions,
-            client_ip=client_ip,
             user_agent=request.headers.get("user-agent", "unknown"),
             channel=channel_number,
             channel_name=channel_name,

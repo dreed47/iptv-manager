@@ -6,6 +6,7 @@ import threading
 from sqlalchemy.orm import Session
 from models import get_db, Item, AppConfig, get_app_config, set_app_config, SessionLocal, get_epg_channel_map, save_epg_channel_map, EpgChannelMap
 from services import create_item, update_item, get_item_context, get_all_item_contexts, get_item_by_slug, generate_slug, get_generated_epg_count, write_count_to_cache
+import account_health
 import apart
 import config
 import logging
@@ -259,6 +260,8 @@ async def _test_provider_connection(item, db):
             item.provider_status = status
             item.provider_exp_date = exp
             db.commit()
+            if str(status).lower() == "active":
+                account_health.forget(item.id)
             return JSONResponse({"ok": True, "message": f"Connected — status: {status}, expires: {exp}"})
         return JSONResponse({"ok": False, "error": "Auth failed — check username/password"})
     except _requests.exceptions.ConnectionError as e:

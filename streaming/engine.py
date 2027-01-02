@@ -189,6 +189,7 @@ class ChannelEngine:
         self.idle_since = time.time()
         self.finished = False
         self.failure: str | None = None
+        self.refused = False                        # the provider refuses this account
         self.on_finished = None
         self.before_start = None                    # called in the engine's thread before it connects
         self._stop = threading.Event()
@@ -300,6 +301,9 @@ class ChannelEngine:
                     self.failure = f"upstream connect failed: {redact(exc)}"
                     logger.warning(f"Engine [{self.label}] {self.failure} (attempt {failures + 1})")
                     failures += 1
+                    status = getattr(getattr(exc, "response", None), "status_code", None) or 0
+                    if 400 <= status < 500 and self._account_refused():
+                        break
                     if self._note_bad() and self._failover():
                         failures = 0
                     continue
@@ -318,6 +322,8 @@ class ChannelEngine:
                 else:
                     failures += 1
                     self.failure = self._end_reason or "no video from upstream"
+                    if self._account_refused():
+                        break
                 if self.ring.joinable:
                     self.reconnects += 1
                     reason = f"reconnect: {self._end_reason}"
@@ -368,6 +374,16 @@ class ChannelEngine:
                 logger.info(f"Engine [{self.label}] '{self.feed.name}' failed recently; starting on '{backup.name}'")
                 self.feed = backup
                 self.failovers += 1
+
+    def _account_refused(self) -> bool:
+        """Whether the channel fails because the provider refuses the account. A backup copy or
+        another try can't help then."""
+        import account_health   # it reads the provider pool, which imports this package
+        if not account_health.stream_refused(self.item_id, self.feed.url):
+            return False
+        self.refused = True
+        self.failure = account_health.explain(self.item_id) or "the provider refuses this account"
+        return True
 
     def _note_bad(self) -> bool:
         """Record a failed connection on the current feed. True when the feed has failed

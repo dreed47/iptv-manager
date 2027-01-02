@@ -149,6 +149,13 @@ class PagesTest(PagesCase):
         self.assertIn("Main", shown)
         self.assertIn("Spare", folded)
 
+    def test_both_home_pages_ask_for_refused_accounts(self):
+        for simple in ("0", "1"):
+            self.client.post("/view", data={"simple": simple}, follow_redirects=False)
+            html = self.page("/")
+            self.assertIn('<div class="card flash-error" id="accountProblems" role="status" hidden>', html)   # a "flash" would vanish
+            self.assertIn('"/provider" ||' if simple == "1" else '"" ||', html)
+
     def test_channel_rows_get_the_lineup_logos(self):
         self.lineup = [{"GuideNumber": "160", "ImageURL": "http://pictures.test/160.png"}]
         self.assertIn("http://pictures.test/160.png", self.page("/hdhomerun"))

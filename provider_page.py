@@ -7,6 +7,7 @@ from contextlib import closing
 from fastapi import APIRouter, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+import account_health
 import config
 import provider_login
 import provider_setup
@@ -100,6 +101,7 @@ def provider_save(server: str = Form(""), username: str = Form(""), password: st
         item.provider_status, item.provider_exp_date = answer["status"], answer["ends"]
         db.commit()
         number, new = item.id, provider_login.Login.of(item)
+    account_health.forget(number)
     # Live TV keeps working: the saved lists move to the new login.
     if not provider_login.apply_change(number, old, new):
         return {"ok": True, "next": "/provider?error=" + urllib.parse.quote(

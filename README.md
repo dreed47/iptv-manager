@@ -105,6 +105,7 @@ You start in **Simple view**, a short menu with five pages:
 | A channel says that all streams are in use | Your provider allows a fixed number of TVs at once, often one. Stop the other one, or wait a few minutes. |
 | A channel doesn't play, but others do | That channel is down at your provider. Try it later, or pick another copy. |
 | Your TV can't find the app | Use the address on **Home** > **Connect a TV**. The TV and the computer must be on the same home network. |
+| The Home page says that a provider refuses your account | Renew the subscription, or correct the login, then test the connection. The notice goes away when it works. |
 | No TV guide yet | It follows a few minutes after you add channels. Some channels have no listings anywhere, but they still play. |
 
 [DEPLOYMENT.md](docs/DEPLOYMENT.md) has every setting, and more about media servers, the TV guide and the VPN.
@@ -130,6 +131,7 @@ You start in **Simple view**, a short menu with five pages:
 - **Generic IPTV App Proxy (Xtream Codes)** — Acts as a full Xtream Codes API server so TiviMate, IPTV Smarters, VLC, and other IPTV apps can connect directly. Serves live channels, VOD, and series through a single proxy. Each provider gets a unique URL slug; point your app at `http://<host>:<port>/<provider-slug>` with the per-provider credentials set in the web UI. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
 - **OpenVPN Support** — Route all outbound container traffic (to your IPTV provider) through an OpenVPN tunnel. Paste any `.ovpn` config file into the UI, save credentials, and enable with one click. The dashboard and Active Streams panel both show live VPN connection status. See [DEPLOYMENT.md](docs/DEPLOYMENT.md#openvpn) for full setup.
 - **Session Management** — Set a maximum number of concurrent streams per config (1–unlimited). New connections over the limit receive HTTP 429. The dashboard shows live `active/max` counts. Each active stream row has a **Kill** button; killed clients are blocked from reconnecting for 60 seconds to prevent immediate re-entry.
+- **Two accounts, one provider** — When a subscription runs out or the provider refuses its login, everything plays on your other account from the same provider. The Home page says which one has the problem and how to fix it. A provider that is only down or busy doesn't count.
 - **MQTT Integration** — Publishes real-time stream and VPN state to any MQTT broker every 10 seconds on change (heartbeat every 60 s). Supports Home Assistant MQTT auto-discovery — click **Publish HA Discovery** once and HA creates sensor and binary_sensor entities automatically. Configure in **Tools → MQTT Integration**. See [DEPLOYMENT.md](docs/DEPLOYMENT.md#mqtt-integration) for topic reference and HA card examples.
 - **In-Browser Channel Player** — `/channels` lists your filtered lineup with a built-in video player; click any row to watch in the browser via mpegts.js, or open in VLC/IINA.
 - **Stream Tester** — Test credentials and channel IDs directly from the browser before committing them to your config. Detects Cloudflare-blocked responses (common with VPN exit IPs) and explains the cause.
@@ -310,6 +312,7 @@ GitHub counts how often each file of a release is downloaded, and shows only tot
 | `tvapp_routes.py` | Channel search and playback, and picked movies and series, for the iptv-me TV app, including channels outside the lineup (`/api/tv/channels`, `/api/tv/movies`, `/api/tv/series`). Searches run one at a time, so they never stop live TV |
 | `tvapp_channels.py` | Finds channels anywhere in the provider's list, with their logos, for the iptv-me TV app, and finds one again after the provider renumbers it |
 | `tvapp_guide.py` | TV listings for the channels added in the iptv-me TV app, kept apart from `/epg.xml` |
+| `account_health.py`, `account_routes.py` | Notices when a provider refuses an account or its subscription has ended, so another one plays instead, and says so on the Home page and in IPTV Me (`/api/accounts/problems`) |
 | `updates.py`, `update_routes.py` | Check for a newer release on GitHub (`/api/update`) |
 | `library_picks.py` | Picker storage, fuzzy search, language filtering, and `.strm` file writer |
 | `config.py` | Centralised environment variable parsing and validation |

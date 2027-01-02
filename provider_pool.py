@@ -22,10 +22,12 @@ from contextlib import closing
 from dataclasses import dataclass
 from urllib.parse import unquote
 
+import account_health
 import config
 import hdhomerun_routes as hdhr
 from models import Item, get_app_config
-from streaming import metrics as stream_metrics, registry
+from fastapi import HTTPException
+from streaming import metrics as stream_metrics, output_ts, registry
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +234,11 @@ def _plays_title(account: Account, client_ip: str, title: str) -> bool:
         )
 
 
+def has_login(url: str) -> bool:
+    """Whether the address holds a provider login. An antenna channel's doesn't."""
+    return bool(_ADDRESS.match(url or ""))
+
+
 def owner_of(pool: list[Account], url: str) -> Account | None:
     match = _ADDRESS.match(url or "")
     if not match:
@@ -255,11 +262,13 @@ def choose(pool: list[Account], url: str, client_ip: str, *, title: str | None =
            one_screen: bool = False) -> Choice | None:
     """The account to play url on, or None when the url isn't the pool's. Raises AllBusy.
 
-    title is the session label of a movie or episode; leave it out for a live channel. Doesn't
+    An account the provider refuses is skipped while another one works. title is the session label
+    of a movie or episode; leave it out for a live channel. Doesn't
     reserve anything: open the stream before the next await."""
     if owner_of(pool, url) is None:
         return None
     use = {account.id: _uses(account, client_ip) for account in pool}
+    working = [account for account in pool if not account_health.refused(account)] or pool
 
     def result(account: Account) -> Choice:
         taken = use[account.id].others_titles
@@ -267,8 +276,8 @@ def choose(pool: list[Account], url: str, client_ip: str, *, title: str | None =
             taken += use[account.id].own_titles
         return Choice(account, _address(pool, url, account), max(1, account.limit - taken))
 
-    def first(fits) -> Choice | None:
-        return next((result(account) for account in pool if fits(account, use[account.id])), None)
+    def first(fits, among: list[Account]) -> Choice | None:
+        return next((result(account) for account in among if fits(account, use[account.id])), None)
 
     def others(u: _Use) -> int:
         return u.others_live + u.others_titles
@@ -276,9 +285,9 @@ def choose(pool: list[Account], url: str, client_ip: str, *, title: str | None =
     # Already open: another viewer of a channel shares it, and skipping in a title stays put.
     if title is None:
         joined = first(lambda a, u: any(
-            key == stream_metrics.channel_key(a.id, url) for key, _ in registry.live_engines(a.id)))
+            key == stream_metrics.channel_key(a.id, url) for key, _ in registry.live_engines(a.id)), pool)
     else:
-        joined = first(lambda a, u: _plays_title(a, client_ip, title) and others(u) < a.limit)
+        joined = first(lambda a, u: _plays_title(a, client_ip, title) and others(u) < a.limit, working)
     if joined:
         return joined
 
@@ -297,9 +306,36 @@ def choose(pool: list[Account], url: str, client_ip: str, *, title: str | None =
             lambda a, u: others(u) + (u.own_titles if title is None else u.own_live) < a.limit,
         )
     for step in steps:
-        found = first(step)
+        found = first(step, working)
         if found:
             if found.account.id != pool[0].id:
-                logger.info(f"Provider {pool[0].id} is in use: playing on provider {found.account.id}")
+                why = "is refused" if pool[0] not in working else "is in use"
+                logger.info(f"Provider {pool[0].id} {why}: playing on provider {found.account.id}")
             return found
     raise AllBusy()
+
+
+async def play_live(pool: list[Account], url: str, client_ip: str, *, home_id: int, home_limit: int,
+                    busy_status: int, one_screen: bool = False, **viewer):
+    """Open a live channel on the first account that can play it, and move on when the provider turns
+    out to refuse that account. home_id and home_limit are for an address the pool doesn't know."""
+    tried = set()
+    refusal = None
+    while True:
+        # Nothing may await between choosing and opening, or two viewers could get one connection.
+        try:
+            choice = choose(pool, url, client_ip, one_screen=one_screen)
+        except AllBusy:
+            raise HTTPException(status_code=busy_status, detail="All provider connections in use",
+                                headers={"Retry-After": "10"})
+        account_id = choice.account.id if choice else home_id
+        if account_id in tried:
+            raise refusal
+        tried.add(account_id)
+        try:
+            return await output_ts.ts_response(
+                item_id=account_id, url=choice.url if choice else url,
+                max_sessions=choice.engine_limit if choice else home_limit,
+                client_ip=client_ip, busy_status=busy_status, **viewer)
+        except output_ts.AccountRefused as exc:
+            refusal = exc

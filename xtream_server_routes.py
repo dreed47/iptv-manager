@@ -3,9 +3,10 @@ from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse,
 from sqlalchemy.orm import Session
 from models import get_db, Item, SessionLocal
 from hdhomerun_routes import register_extra_channels, _active_streams, _active_streams_lock, _SESSION_STALE_SECONDS, get_active_stream_count, is_ip_blocked, try_admit_session, KILL_BLOCK_SECONDS, get_provider_session, _is_hls_url
+import account_health
 import apart
 import provider_pool
-from streaming import output_ts, registry
+from streaming import registry
 import asyncio
 import collections
 import config
@@ -784,13 +785,14 @@ def _vod_info_response_from_row(row) -> dict:
 
 def _fetch_vod_info(tvg_id: str, item: Item) -> Optional[dict]:
     """The provider's own get_vod_info reply, or None when it can't be had."""
-    base = item.server_url.rstrip("/")
+    asker = account_health.asker(item)
+    base = asker.server_url.rstrip("/")
     try:
         resp = requests.get(
             f"{base}/player_api.php",
             params={
-                "username": item.username,
-                "password": item.user_pass,
+                "username": asker.username,
+                "password": asker.user_pass,
                 "action": "get_vod_info",
                 "vod_id": tvg_id,
             },
@@ -849,16 +851,19 @@ def _fetch_series_info_from_row(row, db: Session) -> dict:
         return _series_info_fallback_from_row(row)
 
     try:
+        # The addresses below keep the series' own account: the pool swaps it when a title plays.
         base = item.server_url.rstrip("/")
+        asker = account_health.asker(item)
+        asked = asker.server_url.rstrip("/")
         resp = requests.get(
-            f"{base}/player_api.php",
+            f"{asked}/player_api.php",
             params={
-                "username": item.username,
-                "password": item.user_pass,
+                "username": asker.username,
+                "password": asker.user_pass,
                 "action": "get_series_info",
                 "series_id": row["tvg_id"],
             },
-            headers={**_UPSTREAM_HEADERS, "Referer": base},
+            headers={**_UPSTREAM_HEADERS, "Referer": asked},
             timeout=15,
         )
         resp.raise_for_status()
@@ -1528,16 +1533,11 @@ def _stream_live_direct(source_url: str, channel_name: str, client_ip: str,
 async def _engine_live_response(item: Item, entry, client_ip: str, request: Request, db: Session):
     pool = await provider_pool.accounts(db, item)
     db.close()
-    try:
-        choice = provider_pool.choose(pool, entry.url, client_ip)
-    except provider_pool.AllBusy:
-        raise HTTPException(status_code=429, detail="All provider connections in use", headers={"Retry-After": "10"})
-    return await output_ts.ts_response(
-        item_id=choice.account.id if choice else pool[0].id,
-        url=choice.url if choice else entry.url,
+    return await provider_pool.play_live(
+        pool, entry.url, client_ip,
+        home_id=pool[0].id,
+        home_limit=pool[0].limit,
         label=entry.name,
-        max_sessions=choice.engine_limit if choice else pool[0].limit,
-        client_ip=client_ip,
         user_agent=request.headers.get("user-agent", "unknown"),
         channel=entry.name,
         channel_name=entry.name,
@@ -1751,6 +1751,10 @@ class _FiniteResponse(StreamingResponse):
                 self._release()
 
 
+class _AccountRefused(JSONResponse):
+    """The title didn't start because the provider refuses this account. Another one may play it."""
+
+
 async def _proxy_finite_stream(source_url: str, request: Request, media_type: str, stream_label: str = "VOD",
                                 item_id: int = 0, session_id: str | None = None):
     """Proxy a finite stream (VOD/series) with Range support for seeking, bounded retry
@@ -1800,6 +1804,11 @@ async def _proxy_finite_stream(source_url: str, request: Request, media_type: st
         except Exception as exc:
             last_exc = exc
             attempt += 1
+            status = getattr(getattr(exc, "response", None), "status_code", None) or 0
+            if 400 <= status < 500 and await asyncio.to_thread(account_health.stream_refused, item_id, source_url):
+                with _active_streams_lock:
+                    _active_streams.pop(session_id, None)
+                return _AccountRefused({"error": account_health.explain(item_id)}, status_code=502)
 
     if resp is None:
         # Connect never succeeded — release the slot try_admit_session reserved for this
@@ -1909,28 +1918,37 @@ async def _play_title(title: str, url: str, request: Request, db: Session, home:
     client_ip = request.client.host if request.client else "unknown"
     pool = await provider_pool.accounts(db, home)
     db.close()
-    session_id = str(uuid.uuid4())
-    # Nothing may await from here until the session is admitted, or two viewers could get one connection.
-    try:
-        choice = provider_pool.choose(pool, url, client_ip, title=title, one_screen=one_screen)
-    except provider_pool.AllBusy:
-        choice, admitted = None, False
-    else:
-        account = choice.account if choice else pool[0]
-        # An address the pool doesn't know still counts against its own provider. The TV app makes
-        # room there too, as it always has.
-        engine_limit = choice.engine_limit if choice else account.limit
-        room = registry.make_room(account.id, client_ip, engine_limit) if choice or one_screen else True
-        admitted = room and try_admit_session(client_ip, title, account.id, account.limit, session_id)[0]
-    if not admitted:
-        raise HTTPException(
-            status_code=429, detail="All provider connections in use", headers={"Retry-After": "30"},
+    tried = set()
+    refusal = None
+    while True:
+        session_id = str(uuid.uuid4())
+        # Nothing may await from here until the session is admitted, or two viewers could get one connection.
+        try:
+            choice = provider_pool.choose(pool, url, client_ip, title=title, one_screen=one_screen)
+        except provider_pool.AllBusy:
+            choice, admitted = None, False
+        else:
+            account = choice.account if choice else pool[0]
+            if account.id in tried:
+                return refusal
+            # An address the pool doesn't know still counts against its own provider. The TV app makes
+            # room there too, as it always has.
+            engine_limit = choice.engine_limit if choice else account.limit
+            room = registry.make_room(account.id, client_ip, engine_limit) if choice or one_screen else True
+            admitted = room and try_admit_session(client_ip, title, account.id, account.limit, session_id)[0]
+        if not admitted:
+            raise HTTPException(
+                status_code=429, detail="All provider connections in use", headers={"Retry-After": "30"},
+            )
+        tried.add(account.id)
+        await asyncio.to_thread(registry.wait_released, account.id)
+        result = await _proxy_finite_stream(
+            choice.url if choice else url, request, "video/mp4",
+            stream_label=title, item_id=account.id, session_id=session_id,
         )
-    await asyncio.to_thread(registry.wait_released, account.id)
-    return await _proxy_finite_stream(
-        choice.url if choice else url, request, "video/mp4",
-        stream_label=title, item_id=account.id, session_id=session_id,
-    )
+        if not isinstance(result, _AccountRefused):
+            return result
+        refusal = result
 
 
 async def play_movie(stream_id: int, request: Request, db: Session, item: Item, one_screen: bool = False):

@@ -31,7 +31,7 @@ import tvapp_channels
 import tvapp_guide
 import xtream_server_routes as xtream
 from models import Item, get_app_config, get_db
-from streaming import alternates, output_ts
+from streaming import alternates
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tv")
@@ -199,16 +199,12 @@ async def stream_provider_channel(number: str, request: Request, cushion: float 
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
     pool = await provider_pool.accounts(db, provider)
-    try:
-        choice = provider_pool.choose(pool, channel["url"], client_ip, one_screen=True)
-    except provider_pool.AllBusy:
-        raise HTTPException(status_code=503, detail="All provider connections in use", headers={"Retry-After": "10"})
-    return await output_ts.ts_response(
-        item_id=choice.account.id if choice else provider.id,
-        url=choice.url if choice else channel["url"],
+    return await provider_pool.play_live(
+        pool, channel["url"], client_ip,
+        home_id=provider.id,
+        home_limit=pool[0].limit,
+        one_screen=True,
         label=f"tv {number} '{channel['name']}'",
-        max_sessions=choice.engine_limit if choice else pool[0].limit,
-        client_ip=client_ip,
         user_agent=request.headers.get("user-agent", "unknown"),
         channel=number,
         channel_name=channel["name"],

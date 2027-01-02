@@ -63,6 +63,7 @@ def _configure_logging():
 
 _configure_logging()
 
+import account_health
 import asyncio
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -75,6 +76,7 @@ from health_routes import router as health_router
 from network_test_routes import router as network_test_router
 from library_routes import router as library_router, start_library_refresh_scheduler
 from tvapp_routes import router as tvapp_router
+from account_routes import router as account_router
 from update_routes import router as update_router
 from setup_routes import router as setup_router
 from provider_page import router as provider_router
@@ -220,6 +222,7 @@ def create_app():
         asyncio.create_task(_autostart_mqtt())
         asyncio.create_task(_loop_lag_monitor())
         asyncio.create_task(_warm_xtream_cache())
+        asyncio.create_task(account_health.watch())
     
     import os
 
@@ -274,6 +277,7 @@ def create_app():
     app.include_router(library_router)
     app.include_router(tvapp_router)
     app.include_router(update_router)
+    app.include_router(account_router)
     app.include_router(setup_router)
     app.include_router(provider_router)
     app.include_router(view_router)

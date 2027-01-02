@@ -55,7 +55,7 @@ class TvAppTest(unittest.TestCase):
             self.played.update(kwargs)
             return {"ok": True}
 
-        player = mock.patch.object(tvapp_routes.output_ts, "ts_response", fake_response)
+        player = mock.patch.object(tvapp_routes.provider_pool.output_ts, "ts_response", fake_response)
         player.start()
         self.addCleanup(player.stop)
         app = FastAPI()

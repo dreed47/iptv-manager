@@ -2,6 +2,12 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.11
+
+- Do you have two subscriptions from the same provider? When one of them runs out, or the provider refuses its login, channels, movies and series now play on the other one. Before, they could fail.
+- The Home page tells you which subscription has the problem and what to do about it. The notice goes away by itself when the subscription works again.
+- A provider that is only down or busy for a while doesn't count as a refused subscription.
+
 ## 0.10
 
 - Plex and Jellyfin are now told how many channels your accounts can play at once. With one account, they no longer try a second channel that can't start. Did you set HDHR_TUNER_COUNT yourself? Your number still counts.
