@@ -285,7 +285,7 @@ If you set it up another way, run this in the `iptv-manager` folder:
 
 Your settings stay. If the new version can't be built, the running one stays up. The one-command install also goes back to the old version when the new one doesn't answer. Nothing updates by itself.
 
-To try new versions before everybody else, use a beta version. A beta can have problems. With the one-command install, turn on **Get beta versions** on IPTV Me's settings page, under **Playback** (IPTV Me 0.48 or newer). Another setup uses `./update.sh --beta`; set `UPDATE_BETA=on` in `.env` to see beta versions on the dashboard.
+To try new versions before everybody else, use a beta version. A beta can have problems. With the one-command install, turn on **Get beta versions** on IPTV Me's settings page, under **System** (**Playback** before IPTV Me 0.59; the switch needs 0.48 or newer). Another setup uses `./update.sh --beta`; set `UPDATE_BETA=on` in `.env` to see beta versions on the dashboard.
 
 The app asks GitHub for the newest version at most every few hours, only when the dashboard is opened. The request says nothing about you. To turn it off, set `UPDATE_CHECK=off` in `.env` and run the update command. See [CHANGELOG.md](CHANGELOG.md) for all versions.
 
