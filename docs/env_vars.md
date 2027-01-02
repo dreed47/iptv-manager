@@ -57,7 +57,9 @@ and content the provider replays on reconnect is trimmed. Viewers get keepalive 
 while that happens, so Plex and IPTV apps keep the stream open.
 
 A player can add `?cushion=SECONDS` (60 at most) to `/auto/v{n}` to start that far behind live, using video
-the engine already holds. Without it (Plex, Jellyfin) playback starts at the latest keyframe.
+the engine already holds. Plex and Jellyfin don't send it. They get
+the reserve you choose on the HDHomeRun page (Off, 5 or 10 seconds; 10 at first): the server holds that much video
+back and sends it at playing speed. `?reserve=0` turns the reserve off for one player.
 
 A player can also add `?backup=N` to start on the channel's Nth other feed. It counts only when nobody is watching
 the channel yet, and a channel without that feed plays its own. Plex and Jellyfin don't use it.

@@ -215,11 +215,12 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
     def url(self, stream_id):
         return f"http://127.0.0.1:{self.provider.server_address[1]}/live/u/p/{stream_id}.ts"
 
-    async def open(self, stream_id, client_ip="10.0.0.1", max_sessions=2, name=None, backup=0):
+    async def open(self, stream_id, client_ip="10.0.0.1", max_sessions=2, name=None, backup=0, reserve=0):
         return await output_ts.ts_response(
             item_id=1, url=self.url(stream_id), label=f"test {stream_id}", max_sessions=max_sessions,
             client_ip=client_ip, user_agent="test", channel=str(stream_id),
             channel_name=name or f"Test {stream_id}", source="test", busy_status=503, backup=backup,
+            reserve=reserve,
         )
 
     async def test_viewer_gets_keyframe_aligned_normalized_stream_that_ends_when_channel_is_gone(self):
@@ -330,6 +331,33 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
         await self._wait_for(lambda: not registry._engines, timeout=5)
 
     # ---- seamless reconnects ------------------------------------------------------
+
+    async def test_a_reserve_hides_a_stop_in_the_providers_stream(self):
+        async def frozen(reserve):
+            """Seconds without picture for a player that starts with the first video it gets."""
+            self.serve(self.long, self.long_seconds, [{"stall_after": 8}])
+            resp = await self.open(2100 + reserve, reserve=reserve)
+            out, first, worst, opened = bytearray(), None, 0, time.monotonic()
+            async for chunk in resp.body_iterator:
+                now = time.monotonic()
+                if chunk != output_ts.NULL_PACKET:
+                    first = first or now
+                    worst = max(worst, now - first - len(out) / self.provider.rate)
+                    out += chunk
+                if now - opened > 15:
+                    break
+            registry.stop_all()
+            return worst, bytes(out)
+
+        without, _ = await frozen(0)
+        with_reserve, data = await frozen(5)
+        self.assertGreater(without, 1)
+        self.assertLess(with_reserve, 0.5)
+        self.assertEqual(_decode_problems(data, self.tmp), [])
+
+    async def test_a_channel_that_ends_while_the_reserve_fills_still_plays(self):
+        data = await _collect(await self.open(2201, reserve=30), max_seconds=25)
+        self.assertGreater(_summary(data)["media_s"], 3)
 
     async def watch(self, script, seconds=14):
         """Watch a 60s live channel whose connections misbehave per `script`."""

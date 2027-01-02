@@ -160,6 +160,21 @@ class PagesTest(PagesCase):
         self.lineup = [{"GuideNumber": "160", "ImageURL": "http://pictures.test/160.png"}]
         self.assertIn("http://pictures.test/160.png", self.page("/hdhomerun"))
 
+    def test_the_reserve_is_ten_seconds_until_someone_changes_it(self):
+        def chosen():
+            return re.findall(r'<option value="(\d+)" selected', self.page("/hdhomerun").split('name="live_reserve"')[1])
+
+        self.assertEqual(chosen(), ["10"])
+        for sent, expected in (("5", "5"), ("0", "0"), ("7", "0"), ("junk", "0"), ("10", "10")):
+            reply = self.client.post("/hdhomerun", data={"live_reserve": sent}, follow_redirects=False)
+            self.assertEqual(reply.status_code, 303)
+            self.assertEqual(chosen(), [expected], sent)
+
+    def test_the_reserve_says_when_it_needs_the_engine(self):
+        for engine, shown in (("engine", False), ("legacy", True)):
+            with mock.patch.object(config, "STREAM_ENGINE", engine):
+                self.assertEqual("STREAM_ENGINE=engine</code>" in self.page("/hdhomerun"), shown)
+
     def test_channel_page_opens_without_a_lineup(self):
         with mock.patch.object(routes, "load_channel_lineup", side_effect=OSError("no list")):
             self.page("/hdhomerun")

@@ -188,7 +188,7 @@ def tried():
 async def try_channel(number: str, request: Request, db: Session = Depends(get_db)):
     """The channel for this browser. The page only sees the status: 409 means every stream is in use."""
     try:
-        source = await hdhomerun_routes.stream_channel(number, request, 0, db)
+        source = await hdhomerun_routes.stream_channel(number, request, reserve=0, db=db)
     except HTTPException as exc:
         busy = exc.status_code == 429 or "in use" in str(exc.detail)
         raise HTTPException(status_code=409 if busy else 502, detail=exc.detail)

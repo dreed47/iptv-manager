@@ -338,6 +338,8 @@ If they want IPTV Me, continue with its `agent.md`.
 | Fetch fails or finds nothing | Ask the user to check the login on the provider's page. Check that the account hasn't expired. Wait before you try again. |
 | "no channels matched" | Names are not exact. Search again and copy them, with prefixes. |
 | `/epg.xml` answers 500 | The guide isn't built. If `docker compose ps -a` or `docker inspect` shows the container ran out of memory (`OOMKilled`, exit 137), set `MEMORY_LIMIT=2g` or more and run `docker compose up -d`. Then save the lineup again. |
+| Live channels start slowly in Plex or Jellyfin | The reserve is on. On `/hdhomerun`, set **Hold back a reserve** to 5 seconds or Off. |
+| Live TV stops often in Plex or Jellyfin | On `/hdhomerun`, set **Hold back a reserve** to 10 seconds. It needs `STREAM_ENGINE=engine`. |
 | Channel doesn't play, status 429 | The stream limit is reached. Look at `/api/active_streams`. |
 | Status 501 from IPTV Me's channels | `STREAM_ENGINE=engine` is missing in `.env`. Add it and run `docker compose up -d`. |
 | Player can't find the tuner | Add it by address. Check the base URL in **Tools > System information** and the firewall. |

@@ -12,7 +12,8 @@ import config
 import logging
 import os
 import re
-from hdhomerun_routes import hdhomerun_emulator, get_active_streams, kill_stream, load_channel_lineup, KILL_BLOCK_SECONDS
+from hdhomerun_routes import hdhomerun_emulator, get_active_streams, kill_stream, live_reserve, load_channel_lineup, \
+    KILL_BLOCK_SECONDS, LIVE_RESERVES
 import urllib.parse
 import json
 from epg_manager import get_epg, run_epg_build, EPG_CACHE_PATH
@@ -905,9 +906,9 @@ async def hdhomerun_page(request: Request, error: str = None, success: str = Non
         from m3u_service import HDHR_PLAYLIST_FILENAME
         hdhr_has_filtered = os.path.exists(os.path.join(config.M3U_DIR, HDHR_PLAYLIST_FILENAME))
 
-        return items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, _lineup_logos()
+        return items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, _lineup_logos(), live_reserve(db)
 
-    items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, lineup = await asyncio.to_thread(_load)
+    items, hdhr_provider_id, hdhr_stream_provider_id, selected_item, hdhr_includes, hdhr_has_filtered, epg_time_offset_hours, lineup, reserve = await asyncio.to_thread(_load)
 
     ssdp_disabled_by_env = hdhomerun_emulator.is_env_disabled()
     start = time.perf_counter()
@@ -927,6 +928,8 @@ async def hdhomerun_page(request: Request, error: str = None, success: str = Non
         "can_enable_ssdp": not ssdp_disabled_by_env,
         "allow_full_m3u_download": config.ALLOW_FULL_M3U_DOWNLOAD,
         "epg_time_offset_hours": epg_time_offset_hours,
+        "live_reserve": reserve,
+        "engine_on": config.STREAM_ENGINE == "engine",
         "error": error,
         "success": success,
     })
@@ -956,8 +959,14 @@ async def handle_hdhomerun_form(
     save_filters: str = Form(None),
     new_includes: str = Form(None),
     epg_time_offset_hours: str = Form(None),
+    live_reserve: str = Form(None),
     db: Session = Depends(get_db),
 ):
+    if live_reserve in LIVE_RESERVES:
+        set_app_config(db, "live_reserve", live_reserve)
+        return RedirectResponse(url="/hdhomerun?success=Saved.+It+counts+from+the+next+channel+you+start",
+                                status_code=303)
+
     # Save EPG time offset whenever submitted (independent of save_filters gate)
     if epg_time_offset_hours is not None:
         try:

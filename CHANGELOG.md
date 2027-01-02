@@ -2,6 +2,13 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.13
+
+- Live TV in Plex and Jellyfin now stops less. The server holds back 10 seconds of the channel, so when your provider's stream stops for a moment, the picture keeps playing. Channels start a few seconds later than before.
+- Do you want channels to start faster? Open the HDHomeRun page and set the reserve to 5 seconds or Off. Movies, series and the IPTV Me app don't change.
+- Fixed: "Try a channel" on the setup page always failed.
+- The reserve is tested in Jellyfin. It isn't tested in Plex yet. If Plex has trouble starting a channel, set the reserve to Off.
+
 ## 0.12
 
 - Do you have two subscriptions from the same provider? The second TV could say that the stream is in use while one subscription was free. The server mistook the two for different providers when event channels got new names. It now goes by the channel numbers, so both subscriptions stay available.

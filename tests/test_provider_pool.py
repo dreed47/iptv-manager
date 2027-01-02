@@ -322,8 +322,9 @@ class TunerCountTest(unittest.TestCase):
 
 
 class BackupOnRequestTest(PoolCase):
-    def test_plex_and_jellyfin_get_the_same_stream_as_before(self):
-        played = {}
+    def play(self, *asks, saved=None):
+        """What the engine is asked for, per request. Each ask is (query parameters, arguments)."""
+        played, seen = {}, []
 
         async def ts_response(**options):
             played.update(options)
@@ -331,16 +332,33 @@ class BackupOnRequestTest(PoolCase):
         db = mock.Mock()
         db.query.return_value.filter.return_value.first.return_value = row(1)
         request = SimpleNamespace(client=SimpleNamespace(host=SERVER), headers={}, query_params={})
+        answers = {"live_reserve": saved}
         with mock.patch.object(hdhr, "_channel_source_urls", {"5": live(1)}), \
                 mock.patch.object(hdhr, "_channel_item_id", {"5": 1}), \
-                mock.patch.object(hdhr, "get_app_config", return_value=None), \
+                mock.patch.object(hdhr, "get_app_config", lambda db, key, default=None: answers.get(key)), \
                 mock.patch.object(provider_pool, "_enabled", return_value=[]), \
                 mock.patch.object(config, "STREAM_ENGINE", "engine"), \
                 mock.patch.object(provider_pool.output_ts, "ts_response", ts_response):
-            asyncio.run(hdhr.stream_channel("5", request, db=db))
-            self.assertEqual((played["url"], played["backup"], played["cushion"]), (live(1), 0, 0))
-            asyncio.run(hdhr.stream_channel("5", request, cushion=15, backup=1, db=db))
-            self.assertEqual((played["url"], played["backup"], played["cushion"]), (live(1), 1, 15))
+            for query, arguments in asks:
+                request.query_params = query
+                asyncio.run(hdhr.stream_channel("5", request, db=db, **arguments))
+                seen.append(tuple(played[key] for key in ("url", "backup", "cushion", "reserve")))
+        return seen
+
+    def test_plex_and_jellyfin_get_the_reserve_and_the_tv_app_its_cushion(self):
+        self.assertEqual(self.play(({}, {}), ({"cushion": "15"}, {"cushion": 15, "backup": 1})),
+                         [(live(1), 0, 0, 10), (live(1), 1, 15, 0)])
+
+    def test_the_tv_app_without_a_cushion_still_gets_no_reserve(self):
+        self.assertEqual(self.play(({"cushion": "0"}, {})), [(live(1), 0, 0, 0)])
+
+    def test_the_saved_reserve_counts(self):
+        for saved, expected in (("0", 0), ("5", 5), ("10", 10), ("junk", 10), (None, 10)):
+            self.assertEqual(self.play(({}, {}), saved=saved), [(live(1), 0, 0, expected)], saved)
+
+    def test_one_player_can_turn_the_reserve_off(self):
+        asks = [({"reserve": str(n)}, {"reserve": n}) for n in (0, -5, 999)]
+        self.assertEqual([seen[3] for seen in self.play(*asks)], [0, 0, 60])
 
 
 if __name__ == "__main__":

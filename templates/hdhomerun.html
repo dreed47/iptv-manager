@@ -155,6 +155,26 @@
 </div>
 {% endif %}
 
+<div class="card">
+  <div class="card-title" style="margin-bottom:10px;">Smoother live TV in Plex and Jellyfin</div>
+  <form method="POST" action="/hdhomerun">
+    <div class="form-group">
+      <label class="form-label" for="live_reserve">Hold back a reserve</label>
+      <select id="live_reserve" name="live_reserve" class="form-select" style="max-width: 300px;">
+        <option value="0" {{ 'selected' if live_reserve == 0 }}>Off: channels start fastest</option>
+        <option value="5" {{ 'selected' if live_reserve == 5 }}>5 seconds</option>
+        <option value="10" {{ 'selected' if live_reserve == 10 }}>10 seconds: smoothest</option>
+      </select>
+      <div class="form-help">When your provider's stream stops for a moment, the picture keeps playing from the reserve.
+        Channels start a few seconds later, and you watch that far behind live. Movies, series and the IPTV Me app don't change.</div>
+      {% if not engine_on %}
+      <div class="form-help">This needs <code>STREAM_ENGINE=engine</code> in <code>.env</code>. It does nothing until you add that line and restart.</div>
+      {% endif %}
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+</div>
+
 <details class="card fold">
   <summary>Connect Plex or Jellyfin <small>discovery is {{ 'on' if hdhr_running else 'off' }}</small></summary>
     {% if can_enable_ssdp %}

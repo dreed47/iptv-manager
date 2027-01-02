@@ -55,11 +55,24 @@ class PagesTest(PagesCase):
             with mock.patch.object(hdhomerun_routes, "stream_channel", side_effect=HTTPException(status, detail)):
                 self.assertEqual(self.get("/setup/try/7.1").status_code, expected, detail)
 
+    def test_the_browser_plays_through_the_real_channel_address(self):
+        seen = {}
+
+        async def play_live(pool, url, client_ip, **viewer):
+            seen.update(viewer, url=url)
+            raise HTTPException(503, "Channel unavailable: 404")
+
+        with mock.patch.dict(hdhomerun_routes._channel_source_urls, {"7.1": "http://provider.test/x.ts"}), \
+                mock.patch.object(config, "STREAM_ENGINE", "engine"), \
+                mock.patch.object(hdhomerun_routes.provider_pool, "play_live", play_live):
+            self.assertEqual(self.get("/setup/try/7.1").status_code, 502)
+        self.assertEqual((seen["url"], seen["backup"], seen["reserve"]), ("http://provider.test/x.ts", 0, 0))
+
     def test_channel_player_gets_browser_sound(self):
         with mock.patch.dict(hdhomerun_routes._channel_source_urls, {"7.1": "http://provider.test/x.ts"}):
             text = self.get("/player/7.1").text
         self.assertIn('url: "http://testserver/setup/try/7.1"', text)
-        self.assertIn('const streamUrl = "http://testserver/auto/v7.1"', text)     # for VLC and IINA
+        self.assertIn('const streamUrl = "http://testserver/auto/v7.1?reserve=0"', text)     # for VLC and IINA
 
     def test_tv_page_has_the_address(self):
         with mock.patch("network_address.question", return_value=None), \

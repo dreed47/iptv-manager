@@ -13,7 +13,7 @@ class FakeRing:
     def join(self, cushion=0):
         return 0, b"header"
 
-    def read(self, cursor):
+    def read(self, cursor, until=None):
         return b"x" * 188, cursor + 1, "ok"
 
 

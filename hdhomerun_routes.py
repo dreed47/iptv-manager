@@ -52,6 +52,10 @@ _blocked_ips: dict[str, float] = {}
 _blocked_ips_lock = threading.Lock()
 KILL_BLOCK_SECONDS = 60
 
+# Seconds of live TV held back for Plex and Jellyfin (the live_reserve setting).
+LIVE_RESERVES = ("0", "5", "10")
+DEFAULT_LIVE_RESERVE = 10
+
 # Shared per-provider HTTP session — reused across short-lived proxy fetches (VOD/series
 # playback, MP4 previews) so repeated requests to the same provider host don't each pay a
 # fresh TCP/TLS handshake.
@@ -436,14 +440,31 @@ def load_channel_lineup(db: Session = Depends(get_db)) -> list:
     logos.apply_overrides(channels, base_url)
     return channels
 
+def live_reserve(db: Session) -> int:
+    """Seconds of live TV held back for Plex, Jellyfin and other players without a buffer choice."""
+    saved = get_app_config(db, "live_reserve")
+    return int(saved) if saved in LIVE_RESERVES else DEFAULT_LIVE_RESERVE
+
+
+def _reserve_for(request: Request, asked: float | None, db: Session) -> float:
+    if "cushion" in request.query_params:
+        return 0                        # this player keeps its own buffer
+    if asked is None:
+        return live_reserve(db)
+    return min(max(asked, 0), config.ENGINE_MAX_CUSHION_SECS)
+
+
 @router.get("/auto/v{channel_number:path}")
 async def stream_channel(channel_number: str, request: Request, cushion: float = 0, backup: int = 0,
-                         db: Session = Depends(get_db)):
+                         reserve: float | None = None, db: Session = Depends(get_db)):
     """Stream proxy for HDHomeRun channel requests from Plex.
 
     ?cushion=SECONDS is opt-in (the iptv-me TV app uses it): start that far behind live, using
-    video already held, so the player can ride out provider reconnects. Plex and Jellyfin don't
-    send it and start at the latest keyframe as before.
+    video already held, so the player can ride out provider reconnects.
+
+    Plex and Jellyfin don't send it. They get the reserve chosen on the HDHomeRun page instead: the
+    server holds that many seconds back and sends at playing speed. ?reserve=0 turns it off for
+    one player.
 
     ?backup=N is opt-in too: start on the channel's Nth backup feed, because its own feed keeps
     stopping. A channel someone already watches stays on the feed it has.
@@ -500,6 +521,7 @@ async def stream_channel(channel_number: str, request: Request, cushion: float =
             busy_status=503,   # HDHomeRun convention for "no tuner available"
             cushion=min(max(cushion, 0), config.ENGINE_MAX_CUSHION_SECS),
             backup=max(backup, 0),
+            reserve=_reserve_for(request, reserve, db),
         )
 
     session_id = str(uuid.uuid4())
@@ -927,7 +949,7 @@ async def player_page(channel_number: str, request: Request, name: str = None, d
     import urllib.parse as _up
     # Build the proxy stream URL (goes through /auto/v{num} so the server handles auth)
     base = str(request.base_url).rstrip("/")
-    stream_url = f"{base}/auto/v{channel_number}"
+    stream_url = f"{base}/auto/v{channel_number}?reserve=0"
 
     stash_kb    = config.PLAYER_STASH_KB
     latency_max = config.PLAYER_LATENCY_MAX
@@ -960,7 +982,7 @@ async def watch_channel(channel_number: str, request: Request, name: str = None)
     safe_name = name or f"Channel {channel_number}"
     # Build the stream URL from the request's base URL so VLC can reach the proxy
     base = str(request.base_url).rstrip("/")
-    stream_url = f"{base}/auto/v{channel_number}"
+    stream_url = f"{base}/auto/v{channel_number}?reserve=0"
     # Sanitise name for content-disposition header
     safe_filename = "".join(c for c in safe_name if c.isalnum() or c in " _-").strip() or f"channel_{channel_number}"
     m3u = f"#EXTM3U\n#EXTINF:-1 tvg-name=\"{safe_name}\",{safe_name}\n{stream_url}\n"

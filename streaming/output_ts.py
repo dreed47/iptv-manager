@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 # while the engine replaces an upstream connection, so clients don't time out.
 NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * 184
 
+# A viewer with a reserve gets this much video at once, so its player starts quickly. The rest
+# follows at playing speed, and the reserve stays here to cover gaps in the provider's stream.
+RESERVE_LEAD_SECS = 3.0
+
 
 class AccountRefused(HTTPException):
     """The channel didn't start because the provider refuses this account. Another one may play it."""
@@ -35,7 +39,8 @@ class AccountRefused(HTTPException):
 
 async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, client_ip: str,
                       user_agent: str, channel: str, channel_name: str, source: str,
-                      busy_status: int, cushion: float = 0, backup: int = 0) -> StreamingResponse:
+                      busy_status: int, cushion: float = 0, backup: int = 0,
+                      reserve: float = 0) -> StreamingResponse:
     consumer = Consumer(client_ip=client_ip, user_agent=user_agent, source=source,
                         channel=channel, channel_name=channel_name, item_id=item_id)
     try:
@@ -57,7 +62,7 @@ async def ts_response(*, item_id: int, url: str, label: str, max_sessions: int, 
         await asyncio.sleep(0.1)
 
     logger.info(f"Viewer joined [{label}] {source} {client_ip} ({len(engine.consumers)} watching)")
-    return ViewerResponse(engine, consumer, cushion)
+    return ViewerResponse(engine, consumer, cushion, reserve)
 
 
 class ViewerResponse(StreamingResponse):
@@ -68,8 +73,8 @@ class ViewerResponse(StreamingResponse):
     runs when Python's garbage collector finds it. Until then the provider connection is held.
     """
 
-    def __init__(self, engine: ChannelEngine, consumer: Consumer, cushion: float):
-        super().__init__(_stream(engine, consumer, cushion), media_type="video/mp2t",
+    def __init__(self, engine: ChannelEngine, consumer: Consumer, cushion: float, reserve: float = 0):
+        super().__init__(_stream(engine, consumer, cushion, reserve), media_type="video/mp2t",
                          headers={"Cache-Control": "no-cache, no-store"})
         self._engine, self._consumer = engine, consumer
 
@@ -85,30 +90,58 @@ class ViewerResponse(StreamingResponse):
                     registry.release(self._engine, self._consumer)
 
 
-async def _stream(engine: ChannelEngine, consumer: Consumer, cushion: float = 0):
+async def _stream(engine: ChannelEngine, consumer: Consumer, cushion: float = 0, reserve: float = 0):
+    """Send the channel to one viewer.
+
+    With a cushion the viewer starts behind live and gets everything held at once: that suits a
+    player that keeps its own buffer. With a reserve the server keeps the buffer instead. It
+    waits until that many seconds are held, then sends them at playing speed, so a gap in the
+    provider's stream that is shorter than the reserve never reaches the viewer.
+    """
     ring = engine.ring
     reason = "client disconnected"
+    pace_start = None       # when, and at which media second, sending at playing speed began
     try:
-        cursor, header = ring.join(cushion)
+        if reserve > 0:
+            began = time.monotonic()
+            while (joined := ring.join_behind(reserve, time.monotonic() - began >= reserve)) is None:
+                if consumer.killed:
+                    reason = "killed by admin"
+                    return
+                # The connection is busy from the first second, so nobody takes it for dead.
+                yield NULL_PACKET
+                await asyncio.sleep(0.5)
+            cursor, header, media = joined
+            pace_start = time.monotonic(), media
+        else:
+            cursor, header = ring.join(cushion)
         yield header
         last_sent = time.monotonic()
         while True:
             if consumer.killed:
                 reason = "killed by admin"
                 break
-            data, cursor, status = ring.read(cursor)
+            until = None
+            if pace_start:
+                until = pace_start[1] + time.monotonic() - pace_start[0] + RESERVE_LEAD_SECS
+            data, cursor, status = ring.read(cursor, until)
             if status == EOS:
                 reason = "channel ended"
                 break
             if status == SKIPPED:
                 logger.warning(f"Viewer fell behind [{engine.label}] {consumer.client_ip}; jumped to latest keyframe")
+                if pace_start:
+                    pace_start = time.monotonic(), ring.media_at(cursor)
             if data:
                 consumer.bytes_sent += len(data)
                 consumer.last_chunk_at = time.time()
                 last_sent = time.monotonic()
                 yield data
             else:
-                await ring.wait(cursor, 1.0)
+                if pace_start and ring.has(cursor):
+                    await asyncio.sleep(0.05)        # held, but not due yet
+                else:
+                    await ring.wait(cursor, 1.0)
                 if time.monotonic() - last_sent >= config.ENGINE_KEEPALIVE_SECS:
                     last_sent = time.monotonic()
                     yield NULL_PACKET
