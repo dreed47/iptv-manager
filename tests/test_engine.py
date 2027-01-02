@@ -32,6 +32,7 @@ class _Provider(ThreadingHTTPServer):
         rewind_after=4    after 4s jump back `rewind` seconds (default 8) mid-connection
         stall_after=4     after 4s go silent, connection left open
         status=404        refuse the connection
+        clip=True         send the whole recorded clip (`srv.clip`) at once, then close
     `script` may also be a dict of stream id → list, to script each stream separately.
     Once the payload is used up, new connections get 404 (the channel is gone)."""
     daemon_threads = True
@@ -40,6 +41,7 @@ class _Provider(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.payload = payload
         self.payloads: dict[int, bytes] = {}    # per-stream payload overrides (same timeline)
+        self.clip = b""
         self.rate = len(payload) / seconds
         self.script = script if isinstance(script, dict) else list(script)
         self.per_stream: dict[int, int] = {}
@@ -81,6 +83,12 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "video/mp2t")
         self.end_headers()
+        if how.get("clip"):
+            try:
+                self.wfile.write(srv.clip)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         pos = srv.at(srv.live_edge() - srv.replay * srv.rate)
         began = time.monotonic()
         rewound = False
@@ -138,6 +146,26 @@ def _retag(tmp: str, src: str, *langs: str) -> bytes:
         return f.read()
 
 
+def _make_clip(path: str, seconds: int = 400) -> bytes:
+    """Like the clip providers send in place of a channel that is down: minutes of video in few bytes.
+    Its picture is 128 wide, so a test can tell whether any of it reached the viewer."""
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=128x96:rate=10:duration={seconds}",
+                    "-f", "lavfi", "-i", f"sine=duration={seconds}", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-g", "20", "-b:v", "120k", "-maxrate", "120k", "-bufsize", "120k",
+                    "-c:a", "aac", "-b:a", "32k", "-f", "mpegts", path], check=True)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _picture_widths(data: bytes, tmp: str) -> set[str]:
+    path = os.path.join(tmp, "widths.ts")
+    with open(path, "wb") as f:
+        f.write(data)
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=width",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout
+    return {line.strip(",") for line in out.split() if line.strip(",")}
+
+
 def _audio_language(data: bytes, tmp: str) -> str:
     path = os.path.join(tmp, "lang.ts")
     with open(path, "wb") as f:
@@ -177,6 +205,7 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
         cls.payload = _make_ts(os.path.join(cls.tmp, "src.ts"), seconds=cls.payload_seconds)
         cls.long_seconds = 60.0
         cls.long = _make_ts(os.path.join(cls.tmp, "long.ts"), seconds=cls.long_seconds)
+        cls.clip = _make_clip(os.path.join(cls.tmp, "clip.ts"))
         cls.long_spa = _retag(cls.tmp, "long.ts", "spa")
         cls.long_eng = _retag(cls.tmp, "long.ts", "eng")
         cls.long_spa_eng = _retag(cls.tmp, "long.ts", "spa", "eng")
@@ -207,6 +236,7 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
 
     def serve(self, payload, seconds, script=()):
         self.provider = _Provider(payload, seconds, script)
+        self.provider.clip = self.clip
         threading.Thread(target=self.provider.serve_forever, daemon=True).start()
         self.addCleanup(self.provider.server_close)
         self.addCleanup(self.provider.shutdown)
@@ -493,6 +523,50 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(engine.feed.url.endswith("/3002.ts"), engine.feed)
         self.assertTrue(engine_mod._feed_is_bad(1, self.url(3004)))
         self.assertEqual(_decode_problems(data, self.tmp), [])
+
+    def assertNoClip(self, data):
+        self.assertEqual(_picture_widths(data, self.tmp), _picture_widths(self.payload, self.tmp))
+        self.assertEqual(_decode_problems(data, self.tmp), [])
+
+    async def test_backup_that_sends_a_recorded_clip_is_skipped(self):
+        self.news_channel({3001: [{"speed": 0.3}] * 20, 3004: [{"clip": True}] * 20}, extra=((3004, "US: TEST NEWS"),))
+        resp = await self.open(3001, name="US: TEST NEWS HD")
+        data = await _collect(resp, max_seconds=22)
+        engine = next(iter(registry._engines.values()))
+        self.assertEqual(self.provider.per_stream.get(3004), 1, "the clip is tried once only")
+        self.assertTrue(engine.feed.url.endswith("/3002.ts"), engine.feed)
+        self.assertTrue(engine_mod._feed_is_bad(1, self.url(3004)))
+        self.assertNoClip(data)
+
+    async def test_channel_that_starts_with_a_recorded_clip_starts_on_its_backup(self):
+        self.news_channel({3001: [{"clip": True}] * 20})
+        resp = await self.open(3001, name="US: TEST NEWS HD")
+        data = await _collect(resp, max_seconds=4)
+        self.assertTrue(next(iter(registry._engines.values())).feed.url.endswith("/3002.ts"))
+        self.assertNoClip(data)
+
+    async def test_recorded_clip_after_a_dropped_connection_is_not_shown(self):
+        self.serve(self.long, self.long_seconds, [{"close_after": 4}, {"clip": True}])
+        resp = await self.open(2001)
+        data = await _collect(resp, max_seconds=12)
+        self.assertGreaterEqual(self.provider.connections, 3)
+        self.assertGreater(_summary(data)["media_s"], 8)
+        self.assertNoClip(data)
+
+    async def test_recorded_clip_without_a_backup_is_an_honest_error(self):
+        self.serve(self.long, self.long_seconds, [{"clip": True}] * 20)
+        with self.assertRaises(HTTPException) as caught:
+            await self.open(2001)
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("recorded clip", caught.exception.detail)
+
+    async def test_normal_channel_is_not_held_back(self):
+        # the first keyframes take about 3 s here; waiting for the longest hold would take 30
+        self.serve(self.long, self.long_seconds)
+        began = time.monotonic()
+        with mock.patch.object(engine_mod, "_HOLD_MAX_SECS", 30):
+            await self.open(2001)
+            self.assertLess(time.monotonic() - began, 6)
 
     async def test_audio_track_in_channel_language_is_used(self):
         self.serve(self.long_spa_eng, self.long_seconds)

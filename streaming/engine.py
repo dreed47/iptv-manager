@@ -15,7 +15,8 @@ connection when it closes, errors, goes silent (ENGINE_STALL_SECS), runs slower 
 ENGINE_MIN_SPEED × real-time, or rewinds. Every session's FFmpeg output goes through a
 TimelineRewriter, which continues the output clock exactly where the previous session
 stopped, starts the new session on a keyframe and trims content the provider replayed, so
-the stream clients receive never jumps, rewinds or restarts. While reconnecting, viewers
+the stream clients receive never jumps, rewinds or restarts. A connection that sends a
+recorded clip instead of live video is dropped before viewers see it. While reconnecting, viewers
 get keepalive filler (output_ts). The engine gives up only after ENGINE_OUTAGE_SECS with
 no output (or ENGINE_START_RETRIES failed connects before the first keyframe).
 """
@@ -53,6 +54,17 @@ _SKIP_WAIT_SECS = 10
 _BACKOFF = (0.5, 1, 2, 4, 5)
 _HEALTHY_SESSION_SECS = 60       # a connection that lasted this long wasn't a failure, however it ended
 _WRONG_LANGUAGE_COOLDOWN = 24 * 3600
+# Live video can't arrive far ahead of the clock: providers start with a burst of up to about a
+# minute, then send in real time. A connection further ahead than this plays a file, usually the
+# short clip some providers send, over and over, in place of a channel that is down.
+_NOT_LIVE_LEAD_SECS = 120
+_NOT_LIVE_CHECK_SECS = 60       # only this early in a connection
+# A connection's output waits until it looks live. That is at once for a normal channel; only one
+# with a lot of video in few bytes, as in those clips, is held, and for no longer than this.
+_HOLD_MAX_SECS = 3
+_HOLD_LEAD_SECS = 5
+_HOLD_MIN_BYTES = 512 * 1024
+_HOLD_MIN_SECS = 0.5
 _UNTAGGED = {"", "und", "mul", "mis", "qaa", "zxx"}
 _PREFETCH_BYTES = 2 * 1024 * 1024
 _PREFETCH_SECS = 8
@@ -215,6 +227,8 @@ class ChannelEngine:
         self._bad_events: deque[float] = deque()
         self._lang: str | None = None               # the channel's own audio language, once seen
         self._wrong_language = False
+        self._not_live = False                      # this connection sent a recorded clip, not the channel
+        self._looks_live = threading.Event()        # this connection's output may go to viewers
         self.audio_track = 0
         self.timeline = TimelineRewriter()
         self._thread = threading.Thread(target=self._run, daemon=True, name=f"engine-{self.key[1]}")
@@ -337,7 +351,7 @@ class ChannelEngine:
                     if self._failover(_WRONG_LANGUAGE_COOLDOWN):
                         failures = 0
                         reason = f"failover: {self.feed.name}"
-                elif bad and self._note_bad() and self._failover():
+                elif bad and (self._note_bad() or self._not_live and config.ENGINE_FAILOVER) and self._failover():
                     failures = 0
                     reason = f"failover: {self.feed.name}"
         except Exception:
@@ -434,6 +448,8 @@ class ChannelEngine:
         Returns True if this session produced output."""
         self._end_reason = ""
         self._session_skip = 0.0
+        self._not_live = False
+        self._looks_live.clear()
         skip_ready = threading.Event()
         if prev_max is None:
             skip_ready.set()
@@ -463,23 +479,32 @@ class ChannelEngine:
         logger.info(f"Engine session {self._sessions_run} [{self.label}] → {self.feed.url}")
 
         produced = False
+        held: list[bytes] = []
         fd = proc.stdout.fileno()
         while True:
             data = os.read(fd, _READ_SIZE)
-            if not data:
-                break
-            if not begun:
+            if data:
+                held.append(data)
+                if not self._looks_live.is_set():
+                    continue
+            if self._not_live:
+                held.clear()
+            if held and not begun:
                 begun = True
                 skip_ready.wait(_SKIP_WAIT_SECS)
                 rewriter.new_session(self._session_skip)
                 if self._session_skip:
                     logger.info(f"Engine [{self.label}] trimming {self._session_skip:.1f}s replayed by upstream")
-            out = rewriter.process(data)
-            if out:
-                produced = True
-                self._last_output = time.monotonic()
-                for segment, header in splitter.split(out):
-                    self.ring.append(segment, header)
+            for part in held:
+                out = rewriter.process(part)
+                if out:
+                    produced = True
+                    self._last_output = time.monotonic()
+                    for segment, header in splitter.split(out):
+                        self.ring.append(segment, header)
+            held.clear()
+            if not data:
+                break
 
         writer.join(timeout=5)
         try:
@@ -571,6 +596,8 @@ class ChannelEngine:
                     self._end_reason = "upstream rewound"
                     return
                 now = time.monotonic()
+                if self._check_live(cur, fed, now - started):
+                    return
                 if now - started > 60:
                     self._slow_streak = 0
                 if config.ENGINE_MIN_SPEED and cur is not None and cur.max_dts is not None and now - started >= grace:
@@ -599,6 +626,26 @@ class ChannelEngine:
                     close()
                 except Exception:
                     pass
+
+    def _check_live(self, cur, fed: int, elapsed: float) -> bool:
+        """Compare the video received with the time it took. True when this connection can't be
+        live; otherwise lets its output go to viewers as soon as it looks live."""
+        if elapsed > _NOT_LIVE_CHECK_SECS:
+            self._looks_live.set()
+            return False
+        lead = 0.0
+        if cur is not None and cur.first_dts is not None and cur.max_dts is not None and not cur.jumps_fwd:
+            lead = pts_delta(cur.first_dts, cur.max_dts) / PTS_HZ - elapsed
+        if lead > _NOT_LIVE_LEAD_SECS:
+            self._not_live = True
+            self._end_reason = "the provider sent a recorded clip instead of the channel"
+            logger.warning(f"Engine [{self.label}] '{self.feed.name}' sent {lead:.0f}s more video than "
+                           f"live TV can have; skipping it")
+            return True
+        if elapsed >= _HOLD_MAX_SECS or (lead < _HOLD_LEAD_SECS
+                                         and (fed >= _HOLD_MIN_BYTES or elapsed >= _HOLD_MIN_SECS)):
+            self._looks_live.set()
+        return False
 
     def _drain_stderr(self, proc: subprocess.Popen, tail: deque) -> None:
         try:
