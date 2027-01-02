@@ -108,7 +108,7 @@ Set these in `.env`:
 | `APP_PORT` | `5005`, or another free port |
 | `COMPOSE_FILE` | Leave `docker-compose.no-vpn.yml`. Use `docker-compose.yml` only if the user wants the built-in VPN. |
 | `HDHR_ADVERTISE_HOST` | This computer's LAN address, such as `192.168.1.50`. If you leave it empty, the app uses the address you first open its web page with. Use `127.0.0.1` only if Plex is on the same computer and nothing else connects. |
-| `HDHR_TUNER_COUNT` | The number of streams the provider allows |
+| `HDHR_TUNER_COUNT` | Leave it out: IPTV Manager adds up the streams the accounts allow |
 | `MEMORY_LIMIT` | `2g`. Building the US guide needs more than 1 GB for a moment. |
 | `STREAM_ENGINE` | Leave `engine`. IPTV Me needs it, and two people on the same channel then use one provider stream. |
 | `TZ` | The user's time zone, such as `America/New_York` |

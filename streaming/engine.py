@@ -177,7 +177,7 @@ class Consumer:
 
 
 class ChannelEngine:
-    def __init__(self, item_id: int, url: str, label: str, name: str = ""):
+    def __init__(self, item_id: int, url: str, label: str, name: str = "", backup: int = 0):
         self.key = stream_metrics.channel_key(item_id, url)
         self.item_id = item_id
         self.url = url
@@ -210,6 +210,7 @@ class ChannelEngine:
         self.feed = self._primary                   # the copy of the channel currently streamed
         self._backups: list[alternates.Feed] | None = None
         self._tried: set[str] = set()
+        self._start_backup = backup                 # a viewer asked to start on this backup copy (0: none)
         self._bad_events: deque[float] = deque()
         self._lang: str | None = None               # the channel's own audio language, once seen
         self._wrong_language = False
@@ -353,7 +354,14 @@ class ChannelEngine:
     # ---- failover -------------------------------------------------------------------
 
     def _start_feed(self) -> None:
-        """Start on a backup copy if the channel's own feed failed recently."""
+        """Start on a backup copy if the viewer asked for one, or the channel's own feed failed recently."""
+        if config.ENGINE_FAILOVER and self._start_backup:
+            # Asking says nothing about the feed for other viewers, so it isn't marked as bad.
+            wanted = self._find_backups()[self._start_backup - 1:self._start_backup]
+            if wanted and not _feed_is_bad(self.item_id, wanted[0].url):
+                logger.info(f"Engine [{self.label}] starting on '{wanted[0].name}', as asked")
+                self.feed = wanted[0]
+                return
         if config.ENGINE_FAILOVER and _feed_is_bad(self.item_id, self.feed.url):
             backup = self._next_feed()
             if backup:
@@ -385,7 +393,7 @@ class ChannelEngine:
         self._slow_streak = 0
         return True
 
-    def _next_feed(self) -> alternates.Feed | None:
+    def _find_backups(self) -> list[alternates.Feed]:
         if self._backups is None:
             try:
                 self._backups = alternates.find(self.item_id, self.url, self._primary.name)
@@ -394,7 +402,10 @@ class ChannelEngine:
                 self._backups = []
             names = ", ".join(f.name for f in self._backups) or "none"
             logger.info(f"Engine [{self.label}] backup feeds: {names}")
-        for feed in [self._primary, *self._backups]:
+        return self._backups
+
+    def _next_feed(self) -> alternates.Feed | None:
+        for feed in [self._primary, *self._find_backups()]:
             if feed.url == self.feed.url or _feed_is_bad(self.item_id, feed.url):
                 continue
             if not self.ring.joinable and feed.url in self._tried:

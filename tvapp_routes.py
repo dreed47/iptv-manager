@@ -186,8 +186,9 @@ async def kept_channels_guide(kept: KeptChannels, db: Session = Depends(get_db))
 
 
 @router.get("/channels/{number}/stream")
-async def stream_provider_channel(number: str, request: Request, cushion: float = 0, db: Session = Depends(get_db)):
-    """Play a provider channel by its number. ?cushion= works as it does on /auto/v{n}."""
+async def stream_provider_channel(number: str, request: Request, cushion: float = 0, backup: int = 0,
+                                  db: Session = Depends(get_db)):
+    """Play a provider channel by its number. ?cushion= and ?backup= work as they do on /auto/v{n}."""
     if not (number.isascii() and number.isdigit() and len(number) <= 12):
         raise HTTPException(status_code=404, detail="Channel not found")
     if config.STREAM_ENGINE != "engine":
@@ -214,6 +215,7 @@ async def stream_provider_channel(number: str, request: Request, cushion: float 
         source="tvapp",
         busy_status=503,
         cushion=min(max(cushion, 0), config.ENGINE_MAX_CUSHION_SECS),
+        backup=max(backup, 0),
     )
 
 

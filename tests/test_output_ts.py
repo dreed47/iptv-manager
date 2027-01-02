@@ -28,7 +28,7 @@ class ViewerLeavesTest(unittest.TestCase):
         """Play, stop reading after some chunks, then hang up. Returns the viewers left."""
         engine = FakeEngine()
 
-        def acquire(item_id, url, label, max_sessions, consumer, name=""):
+        def acquire(item_id, url, label, max_sessions, consumer, name="", backup=0):
             engine.consumers[consumer.id] = consumer
             return engine
 

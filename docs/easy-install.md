@@ -109,7 +109,7 @@ To ask for help, [open an issue](https://github.com/dreed47/iptv-manager/issues)
 - **Rows of what's popular on Netflix and others:** if you skipped that page, choose **Home** > **Open Setup** > **Streaming**.
 - **An antenna, a second provider, Plex or Jellyfin:** choose **What else it can do** in IPTV Manager's menu. It explains each one and who it's for. You don't need any of them to watch TV.
 - **A VPN:** the apps are ready for one when your computer supports it. See [VPN](#vpn).
-- **More settings:** everything in the [list of settings](env_vars.md) works here too, except the first table's ports and names. Add a line to `~/iptv/.env`, such as `HDHR_TUNER_COUNT=3`, and run `sh ~/iptv/update.sh`. Updates keep that file.
+- **More settings:** everything in the [list of settings](env_vars.md) works here too, except the first table's ports and names. Add a line to `~/iptv/.env`, such as `HDHR_FRIENDLY_NAME=Family TV`, and run `sh ~/iptv/update.sh`. Updates keep that file.
 - **Movies and series in Jellyfin:** the files for Jellyfin are in `~/iptv/data/iptv-manager/library`.
 - **Your data:** settings are in `~/iptv/.env`, and everything else is in `~/iptv/data`. The provider's login is in there, so keep both private.
 - **Keep it at home:** these pages have no sign-in. Don't open them to the internet.

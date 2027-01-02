@@ -2,6 +2,11 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.10
+
+- Plex and Jellyfin are now told how many channels your accounts can play at once. With one account, they no longer try a second channel that can't start. Did you set HDHR_TUNER_COUNT yourself? Your number still counts.
+- Gets ready for the next IPTV Me, which can start a channel on a backup feed when its own feed keeps stopping.
+
 ## 0.9
 
 - Many searches at once in IPTV Me no longer stop live TV or make IPTV Manager hang. Searches now wait their turn.

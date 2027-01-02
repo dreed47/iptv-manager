@@ -8,10 +8,15 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import config
 import hdhomerun_routes as hdhr
 import provider_pool
 import xtream_server_routes as xtream
 from fastapi import HTTPException
+from models import Base, Item, set_app_config
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from streaming import metrics, registry
 
 TV, OTHER_TV, SERVER = "10.0.0.1", "10.0.0.2", "10.0.0.9"
@@ -245,6 +250,80 @@ class SameListsTest(PoolCase):
         with mock.patch.object(provider_pool, "_enabled", lambda _db: [row(1), row(2), row(3)]):
             pool = asyncio.run(provider_pool.accounts(None, row(2)))
         self.assertEqual([account.id for account in pool], [2, 1])
+
+
+class TunerCountTest(unittest.TestCase):
+    """Plex and Jellyfin are told about as many tuners as the accounts can really play."""
+
+    def setUp(self):
+        engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        Base.metadata.create_all(engine)
+        self.addCleanup(engine.dispose)
+        self.db = sessionmaker(bind=engine)()
+        self.addCleanup(self.db.close)
+        for patch in (mock.patch.object(config, "HDHR_TUNER_COUNT", 0),
+                      mock.patch.object(provider_pool, "same_lists", lambda a, b: {a, b} == {1, 2})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def add(self, number, limit=1, enabled=True):
+        self.db.add(Item(**vars(row(number, limit)), enabled=enabled))
+        self.db.commit()
+
+    def count(self, chosen=None):
+        if chosen is not None:
+            set_app_config(self.db, "hdhr_stream_provider_id", str(chosen))
+            self.db.commit()
+        return asyncio.run(provider_pool.tuner_count(self.db))
+
+    def test_one_account_with_one_stream_is_one_tuner(self):
+        self.add(1)
+        self.assertEqual((self.count(), self.count(chosen=1)), (1, 1))
+
+    def test_accounts_with_the_same_lists_add_up(self):
+        self.add(1)
+        self.add(2, 2)
+        self.add(3)                     # another provider: never plays this one's channels
+        self.assertEqual(self.count(chosen=1), 3)
+
+    def test_a_switched_off_account_does_not_count(self):
+        self.add(1)
+        self.add(2, enabled=False)
+        self.assertEqual((self.count(), self.count(chosen=1)), (1, 1))
+
+    def test_no_account_yet_and_unlimited_stay_sensible(self):
+        self.assertEqual(self.count(), 1)
+        self.add(1, 99)
+        self.assertEqual(self.count(), 8)
+
+    def test_a_number_someone_set_wins(self):
+        self.add(1)
+        with mock.patch.object(config, "HDHR_TUNER_COUNT", 4):
+            self.assertEqual(self.count(), 4)
+            self.assertEqual(asyncio.run(hdhr.hdhr_discover(self.db))["TunerCount"], 4)
+        self.assertEqual(asyncio.run(hdhr.hdhr_discover(self.db))["TunerCount"], 1)
+
+
+class BackupOnRequestTest(PoolCase):
+    def test_plex_and_jellyfin_get_the_same_stream_as_before(self):
+        played = {}
+
+        async def ts_response(**options):
+            played.update(options)
+
+        db = mock.Mock()
+        db.query.return_value.filter.return_value.first.return_value = row(1)
+        request = SimpleNamespace(client=SimpleNamespace(host=SERVER), headers={}, query_params={})
+        with mock.patch.object(hdhr, "_channel_source_urls", {"5": live(1)}), \
+                mock.patch.object(hdhr, "_channel_item_id", {"5": 1}), \
+                mock.patch.object(hdhr, "get_app_config", return_value=None), \
+                mock.patch.object(provider_pool, "_enabled", return_value=[]), \
+                mock.patch.object(config, "STREAM_ENGINE", "engine"), \
+                mock.patch.object(hdhr.output_ts, "ts_response", ts_response):
+            asyncio.run(hdhr.stream_channel("5", request, db=db))
+            self.assertEqual((played["url"], played["backup"], played["cushion"]), (live(1), 0, 0))
+            asyncio.run(hdhr.stream_channel("5", request, cushion=15, backup=1, db=db))
+            self.assertEqual((played["url"], played["backup"], played["cushion"]), (live(1), 1, 15))
 
 
 if __name__ == "__main__":

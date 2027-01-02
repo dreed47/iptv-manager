@@ -22,7 +22,8 @@ HDHR_ADVERTISE_PORT: str  = os.getenv("HDHR_ADVERTISE_PORT") or os.getenv("APP_P
 HDHR_SCHEME: str          = os.getenv("HDHR_SCHEME") or "http"
 HDHR_MODEL: str           = os.getenv("HDHR_MODEL", "HDHR3-US")
 HDHR_FRIENDLY_NAME: str   = os.getenv("HDHR_FRIENDLY_NAME", "IPTV HDHomeRun")
-HDHR_TUNER_COUNT: int     = int(os.getenv("HDHR_TUNER_COUNT", "2"))
+# 0: count the streams the provider accounts allow (provider_pool.tuner_count)
+HDHR_TUNER_COUNT: int     = int(os.getenv("HDHR_TUNER_COUNT", "").strip() or 0)
 HDHR_DISABLE_SSDP: bool   = os.getenv("HDHR_DISABLE_SSDP", "0") == "1"
 
 # Derived — the public base URL Plex and IPTV clients use to reach this server
@@ -165,8 +166,8 @@ EPG_USE_PROVIDER_DATA: bool = os.getenv("EPG_USE_PROVIDER_DATA", "1").strip() ==
 # ---------------------------------------------------------------------------
 def _validate() -> None:
     errors = []
-    if HDHR_TUNER_COUNT < 1:
-        errors.append(f"HDHR_TUNER_COUNT must be >= 1 (got {HDHR_TUNER_COUNT})")
+    if HDHR_TUNER_COUNT < 0:
+        errors.append(f"HDHR_TUNER_COUNT must be >= 0 (got {HDHR_TUNER_COUNT})")
     if STREAM_CHUNK_KB < 1:
         errors.append(f"STREAM_CHUNK_KB must be >= 1 (got {STREAM_CHUNK_KB})")
     if STREAM_PREBUFFER_KB < 0:

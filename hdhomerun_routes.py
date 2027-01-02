@@ -437,12 +437,16 @@ def load_channel_lineup(db: Session = Depends(get_db)) -> list:
     return channels
 
 @router.get("/auto/v{channel_number:path}")
-async def stream_channel(channel_number: str, request: Request, cushion: float = 0, db: Session = Depends(get_db)):
+async def stream_channel(channel_number: str, request: Request, cushion: float = 0, backup: int = 0,
+                         db: Session = Depends(get_db)):
     """Stream proxy for HDHomeRun channel requests from Plex.
 
     ?cushion=SECONDS is opt-in (the iptv-me TV app uses it): start that far behind live, using
     video already held, so the player can ride out provider reconnects. Plex and Jellyfin don't
     send it and start at the latest keyframe as before.
+
+    ?backup=N is opt-in too: start on the channel's Nth backup feed, because its own feed keeps
+    stopping. A channel someone already watches stays on the feed it has.
     """
     with _channel_source_urls_lock:
         source_url = _channel_source_urls.get(channel_number)
@@ -503,6 +507,7 @@ async def stream_channel(channel_number: str, request: Request, cushion: float =
             source="hdhr",
             busy_status=503,   # HDHomeRun convention for "no tuner available"
             cushion=min(max(cushion, 0), config.ENGINE_MAX_CUSHION_SECS),
+            backup=max(backup, 0),
         )
 
     session_id = str(uuid.uuid4())
@@ -872,7 +877,7 @@ async def disable_discovery(next: str = Form(default="/hdhomerun")):
         return RedirectResponse(url=f"{next}?error=Failed to stop HDHomeRun emulator", status_code=303)
 
 @router.get("/discover.json")
-async def hdhr_discover():
+async def hdhr_discover(db: Session = Depends(get_db)):
     """Return device discovery info"""
     # Note: SSDP doesn't need to be running for HTTP endpoints to work
     base_url = get_advertised_base_url()
@@ -885,7 +890,7 @@ async def hdhr_discover():
         "DeviceAuth": "iptv_emulator",
         "BaseURL": base_url,
         "LineupURL": f"{base_url}/lineup.json",
-        "TunerCount": hdhomerun_emulator.tuner_count
+        "TunerCount": await provider_pool.tuner_count(db)
     }
 
 @router.get("/lineup_status.json")

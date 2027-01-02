@@ -16,7 +16,6 @@ class HDHomeRunEmulator:
         self.device_id = self._generate_device_id(config_items)
         self.model = config.HDHR_MODEL
         self.friendly_name = config.HDHR_FRIENDLY_NAME
-        self.tuner_count = config.HDHR_TUNER_COUNT
         self.running = False
         self.thread = None
         self._stop_event = threading.Event()

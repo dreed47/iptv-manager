@@ -125,6 +125,11 @@ class TvAppTest(unittest.TestCase):
         self.client.get("/api/tv/channels/606181/stream?cushion=9999")
         self.assertEqual(self.played["cushion"], tvapp_routes.config.ENGINE_MAX_CUSHION_SECS)
 
+    def test_a_backup_feed_is_only_used_when_asked_for(self):
+        for query, backup in (("", 0), ("?backup=2", 2), ("?backup=-1", 0)):
+            self.client.get(f"/api/tv/channels/606181/stream{query}")
+            self.assertEqual(self.played["backup"], backup, query)
+
     def test_unknown_or_odd_numbers_are_not_found(self):
         for number in ("999", "6061", "%25", "abc", "1" * 13):
             self.assertEqual(self.client.get(f"/api/tv/channels/{number}/stream").status_code, 404, number)

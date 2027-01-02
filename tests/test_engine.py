@@ -211,11 +211,11 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
     def url(self, stream_id):
         return f"http://127.0.0.1:{self.provider.server_address[1]}/live/u/p/{stream_id}.ts"
 
-    async def open(self, stream_id, client_ip="10.0.0.1", max_sessions=2, name=None):
+    async def open(self, stream_id, client_ip="10.0.0.1", max_sessions=2, name=None, backup=0):
         return await output_ts.ts_response(
             item_id=1, url=self.url(stream_id), label=f"test {stream_id}", max_sessions=max_sessions,
             client_ip=client_ip, user_agent="test", channel=str(stream_id),
-            channel_name=name or f"Test {stream_id}", source="test", busy_status=503,
+            channel_name=name or f"Test {stream_id}", source="test", busy_status=503, backup=backup,
         )
 
     async def test_viewer_gets_keyframe_aligned_normalized_stream_that_ends_when_channel_is_gone(self):
@@ -401,6 +401,37 @@ class EngineTest(unittest.IsolatedAsyncioTestCase):
         engine = next(iter(registry._engines.values()))
         self.assertTrue(engine.feed.url.endswith("/3002.ts"))
         self.assertEqual(self.provider.per_stream[3001], 2 + 0, "primary must not be retried during cooldown")
+
+    async def test_a_viewer_can_ask_to_start_on_a_backup(self):
+        self.news_channel({})
+        resp = await self.open(3001, name="US: TEST NEWS HD", backup=1)
+        data = await _collect(resp, max_seconds=3)
+        engine = next(iter(registry._engines.values()))
+        self.assertTrue(engine.feed.url.endswith("/3002.ts"), engine.feed)
+        self.assertEqual(self.provider.per_stream.get(3001), None, "the channel's own feed is left alone")
+        self.assertEqual(_decode_problems(data, self.tmp), [])
+        await resp.body_iterator.aclose()
+        registry.stop_all()
+        await self._wait_for(lambda: not registry._engines)
+
+        # asking says nothing about the channel's own feed: Plex and Jellyfin still start on it
+        resp = await self.open(3001, name="US: TEST NEWS HD")
+        await _collect(resp, max_seconds=3)
+        self.assertTrue(next(iter(registry._engines.values())).feed.url.endswith("/3001.ts"))
+
+    async def test_asking_for_a_backup_never_moves_a_channel_someone_watches(self):
+        self.news_channel({})
+        await self.open(3001, name="US: TEST NEWS HD")
+        await self.open(3001, client_ip="10.0.0.2", name="US: TEST NEWS HD", backup=1)
+        self.assertEqual(len(registry._engines), 1)
+        self.assertTrue(next(iter(registry._engines.values())).feed.url.endswith("/3001.ts"))
+        self.assertEqual(self.provider.per_stream.get(3002), None)
+
+    async def test_asking_for_a_backup_that_does_not_exist_uses_the_channel_itself(self):
+        self.news_channel({})
+        resp = await self.open(3001, name="US: TEST NEWS HD", backup=4)
+        self.assertGreater(len(await _collect(resp, max_seconds=3)), 100_000)
+        self.assertTrue(next(iter(registry._engines.values())).feed.url.endswith("/3001.ts"))
 
     async def test_unreachable_channel_starts_on_backup(self):
         self.news_channel({3001: [{"status": 404}] * 20})

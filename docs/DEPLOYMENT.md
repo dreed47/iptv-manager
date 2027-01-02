@@ -31,7 +31,7 @@ Open the web UI at your computer's network address, such as `http://192.168.1.50
 | `HDHR_SCHEME` | `http` | Protocol (`http` or `https`). |
 | `HDHR_MODEL` | `HDHR3-US` | HDHomeRun model string reported to media servers. |
 | `HDHR_FRIENDLY_NAME` | `IPTV HDHomeRun` | Device name shown in Plex/Jellyfin/Emby. Useful when running multiple instances. |
-| `HDHR_TUNER_COUNT` | `2` | Concurrent streams the media server may request. Raise for more simultaneous recordings. |
+| `HDHR_TUNER_COUNT` | *(automatic)* | Concurrent streams the media server may request. Automatic adds up the streams your provider accounts allow. |
 | `HDHR_DISABLE_SSDP` | `1` | `1` = SSDP disabled (default, works everywhere). `0` = SSDP enabled (Linux only, enables auto-discovery). |
 | `IPTV_USERNAME` | `iptv` | Username IPTV apps use to connect **to this app** (not your upstream provider). Used by TiviMate, IPTV Smarters, VLC, etc. |
 | `IPTV_PASSWORD` | `iptv` | Password IPTV apps use to connect **to this app** (not your upstream provider). |

@@ -32,8 +32,9 @@ class BudgetExceeded(Exception):
 
 
 def acquire(item_id: int, url: str, label: str, max_sessions: int, consumer: Consumer,
-            name: str = "") -> ChannelEngine:
+            name: str = "", backup: int = 0) -> ChannelEngine:
     """Return the channel's engine (starting one if needed) with consumer already attached.
+    backup picks the feed a new engine starts on. A running engine stays on the feed it has.
     Attaching under the registry lock means an idle engine can't be stopped in between."""
     key = stream_metrics.channel_key(item_id, url)
     victims: list[ChannelEngine] = []
@@ -52,7 +53,7 @@ def acquire(item_id: int, url: str, label: str, max_sessions: int, consumer: Con
                 raise BudgetExceeded(len(live), max_sessions)
             for v in victims:
                 _engines.pop(v.key, None)
-        engine = ChannelEngine(item_id, url, label, name)
+        engine = ChannelEngine(item_id, url, label, name, backup)
         engine.on_finished = _forget
         engine.before_start = lambda: wait_released(item_id)
         engine.attach(consumer)

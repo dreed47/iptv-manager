@@ -24,12 +24,13 @@ from urllib.parse import unquote
 
 import config
 import hdhomerun_routes as hdhr
-from models import Item
+from models import Item, get_app_config
 from streaming import metrics as stream_metrics, registry
 
 logger = logging.getLogger(__name__)
 
 _SAMPLE = 200
+_MOST_TUNERS = 8    # an account set to "unlimited" counts as 99 streams
 _MATCH = 0.9        # accounts refresh at different moments, so a few titles may differ
 _ADDRESS = re.compile(r"^https?://[^/]+/(live|movie|series)/([^/]+)/([^/]+)/(.+)$")
 
@@ -156,6 +157,18 @@ async def accounts(db, home) -> list[Account]:
         if await asyncio.to_thread(same_lists, home.id, other.id):
             pool.append(other)
     return pool
+
+
+async def tuner_count(db) -> int:
+    """How many channels Plex and Jellyfin may ask for at once: HDHR_TUNER_COUNT, or else as many
+    as the accounts that play live channels allow."""
+    if config.HDHR_TUNER_COUNT:
+        return config.HDHR_TUNER_COUNT
+    chosen = str(get_app_config(db, "hdhr_stream_provider_id") or "")
+    home = db.query(Item).filter(Item.id == int(chosen)).first() if chosen.isdigit() else None
+    # Without a chosen provider, each channel plays from the account it came from.
+    pool = await accounts(db, home) if home else [account_of(item) for item in _enabled(db)]
+    return min(max(1, sum(account.limit for account in pool)), _MOST_TUNERS)
 
 
 # --- Which account is free ----------------------------------------------------------------------
