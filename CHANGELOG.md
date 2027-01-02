@@ -2,6 +2,10 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.12
+
+- Do you have two subscriptions from the same provider? The second TV could say that the stream is in use while one subscription was free. The server mistook the two for different providers when event channels got new names. It now goes by the channel numbers, so both subscriptions stay available.
+
 ## 0.11
 
 - Do you have two subscriptions from the same provider? When one of them runs out, or the provider refuses its login, channels, movies and series now play on the other one. Before, they could fail.

@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 _SAMPLE = 200
 _MOST_TUNERS = 8    # an account set to "unlimited" counts as 99 streams
 _MATCH = 0.9        # accounts refresh at different moments, so a few titles may differ
+# Providers rename event channels every day, and one account's list can be days older than the other's.
+# The numbers stay, so they decide. The names only tell two providers with the same numbers apart.
+_LIVE_NAMES = 0.5
 _ADDRESS = re.compile(r"^https?://[^/]+/(live|movie|series)/([^/]+)/([^/]+)/(.+)$")
 
 
@@ -111,26 +114,23 @@ def _live_match(a: int, b: int) -> bool | None:
     """None when there is no channel list to compare."""
     if _stamp(_channels(a)) is None or _stamp(_channels(b)) is None:
         return None
-    query = "SELECT name, url FROM channels WHERE url LIKE '%/live/%'"
 
-    def number(url: str):
-        return stream_metrics.channel_key(0, url)[1]
+    def channels(item_id: int) -> dict:
+        with _open_db(_channels(item_id)) as con:
+            return {stream_metrics.channel_key(0, url)[1]: name
+                    for name, url in con.execute("SELECT name, url FROM channels WHERE url LIKE '%/live/%'")}
 
-    with _open_db(_channels(a)) as first, _open_db(_channels(b)) as second:
-        sample = {number(url): name for name, url in first.execute(f"{query} ORDER BY RANDOM() LIMIT ?", (_SAMPLE,))}
-        found, any_other = set(), False
-        for name, url in second.execute(query):
-            any_other = True
-            if sample.get(number(url)) == name:
-                found.add(number(url))
-    if not sample:
-        return False if any_other else None
-    return len(found) >= len(sample) * _MATCH
+    first, second = channels(a), channels(b)
+    if not first or not second:
+        return False if first or second else None
+    shared = first.keys() & second.keys()
+    same_names = sum(first[number] == second[number] for number in shared)
+    return len(shared) >= len(first) * _MATCH and same_names >= len(shared) * _LIVE_NAMES
 
 
 def same_lists(a: int, b: int) -> bool:
-    """Whether two accounts offer the same channels, movies and series. Compares a random sample,
-    and remembers the answer until a list changes."""
+    """Whether two accounts offer the same channels, movies and series. Remembers the answer
+    until a list changes."""
     if _stamp(_catalog(a)) is None or _stamp(_catalog(b)) is None:
         return False
     stamps = tuple(_stamp(path) for path in (_catalog(a), _catalog(b), _channels(a), _channels(b)))

@@ -226,6 +226,23 @@ class SameListsTest(PoolCase):
         for other in (2, 3, 4):
             self.assertFalse(provider_pool.same_lists(1, other), other)
 
+    def test_renamed_event_channels_still_match(self):
+        titles = [f"Film {n}" for n in range(50)]
+        self.write(1, titles, [f"Channel {n}" for n in range(1000)])
+        self.write(2, titles, [f"Tonight's event {n}" if n % 4 == 0 else f"Channel {n}" for n in range(1000)])
+        for _ in range(20):         # the answer never depends on luck
+            provider_pool._same.clear()
+            self.assertTrue(provider_pool.same_lists(1, 2))
+
+    def test_the_same_numbers_with_other_names_or_many_missing_channels_do_not_match(self):
+        titles = [f"Film {n}" for n in range(50)]
+        names = [f"Channel {n}" for n in range(1000)]
+        self.write(1, titles, names)
+        self.write(2, titles, [f"Other {n}" if n % 3 else name for n, name in enumerate(names)])
+        self.write(3, titles, names[:800])
+        for other in (2, 3):
+            self.assertFalse(provider_pool.same_lists(1, other), other)
+
     def test_missing_broken_or_empty_lists_never_match(self):
         self.write(1, ["Film"])
         self.assertFalse(provider_pool.same_lists(1, 2))
