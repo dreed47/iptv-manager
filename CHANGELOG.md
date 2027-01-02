@@ -2,6 +2,10 @@
 
 The newest version comes first. The notes of each version appear on the dashboard, so they are written for the people who run it.
 
+## 0.14
+
+- Fixed: a show could seem to rewind. When a channel is down, some providers send a short recorded clip in its place, again and again. The server now skips that clip and moves to a backup feed.
+
 ## 0.13
 
 - Live TV in Plex and Jellyfin now stops less. The server holds back 10 seconds of the channel, so when your provider's stream stops for a moment, the picture keeps playing. Channels start a few seconds later than before.
